@@ -1,0 +1,18 @@
+{
+  "name": "buildathon",
+  "version": "0.1.0",
+  "description": "A platform for running hackathons and buildathons",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "setup": "node bin/setup.mjs",
+    "mail:test": "node bin/send-test.mjs",
+    "test": "node --test \"test/**/*.test.mjs\""
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  },
+  "optionalDependencies": {
+    "nodemailer": "^6.9.0"
+  }
+}
