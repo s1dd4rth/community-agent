@@ -1,8 +1,13 @@
-# buildathon
+# buildathon-agent
 
-A platform for running hackathons and buildathons: registration through
-judging, with the operational parts — badges, scanning, meals, mentors — that
-usually get improvised on the day.
+Run a hackathon or buildathon with an AI agent alongside you: registration
+through judging, plus the operational half — badges, scanning, meals, mentors,
+the live floor — that usually gets improvised on the day.
+
+The modules are small and explicit so an agent can drive them, and every
+destructive path is gated so it cannot drive them off a cliff. What an agent may
+do on its own, what it must ask about first, and the checks it runs before
+anything reaches a person are in [`AGENTS.md`](AGENTS.md).
 
 Every design in here was run against a real event first. Tech for Good 2026 was
 built as the proving ground for this: an event we ran ourselves, at full scale,

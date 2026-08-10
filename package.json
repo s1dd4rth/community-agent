@@ -1,9 +1,35 @@
 {
-  "name": "buildathon",
+  "name": "buildathon-agent",
   "version": "0.1.0",
-  "description": "A platform for running hackathons and buildathons",
-  "type": "module",
+  "description": "Run a hackathon or buildathon with an AI agent alongside you: registration through judging, plus the operational half that usually gets improvised on the day.",
+  "keywords": [
+    "hackathon",
+    "buildathon",
+    "events",
+    "agent",
+    "ai",
+    "judging",
+    "badges",
+    "check-in",
+    "registration"
+  ],
   "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "AGENTS.md",
+    "LICENSE",
+    "PRIVACY.md",
+    "README.md",
+    "api",
+    "bin",
+    "hackathon.config.example.js",
+    "lib",
+    "public",
+    "server.mjs"
+  ],
   "scripts": {
     "setup": "node bin/setup.mjs",
     "start": "node server.mjs",
