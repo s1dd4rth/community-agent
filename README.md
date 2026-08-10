@@ -9,8 +9,8 @@ teams, 381 participants over one weekend). Rebuilt from scratch rather than
 forked, because that repository is full of real people's data and cannot safely
 be published.
 
-**Status: Phase 3.** Config, mail, the weekend loop, and the day — scanning,
-stations, meals, ops. Judging is still to come.
+**Status: Phase 4.** Registration through awards. Usable end to end for an
+event; the optional extras — milestones, mentor notes, AI coach — are Phase 5.
 
 ## Quick start
 
@@ -78,6 +78,31 @@ withdrawn; the help desk can, in seconds.
 is the only evidence a closure was wrong, because a retired badge is refused
 rather than recorded. Run it after every meal service.
 
+## Judging
+
+Scores are normalised per judge against their own spread, so a team is not
+punished for which judge reached their table. That is also why **judges must not
+share a code**: `scores` is unique on (team, judge, round), so two people behind
+one id means the second card silently replaces the first — every team ends up
+with one score instead of two, and it looks like it worked until you read the
+results.
+
+`awards()` returns N **distinct** teams per track. It does not merely flag when
+one team tops several dimensions — with a single judge giving straight fives,
+that team would collect every award in its track against a promise of "three
+different teams for three different things".
+
+`coverage()` shows who scored how much and which teams rest on one opinion.
+`capacity()` tells you before the event whether the panel is even possible:
+
+```js
+capacity({ teams: 111, judges: 7, windowMinutes: 120, judgesPerTeam: 2 })
+// → feasible: false, minutesPerTeam: 3.8
+```
+
+Three point eight minutes is not enough for a team to demo anything. Run this
+the week before, not the afternoon of.
+
 ## Two rules the code enforces
 
 **Every send path defaults to a dry run.** `--send` is always explicit. This is
@@ -99,8 +124,8 @@ exist, an end date before the start.
 
 - **1 — core** · config, mail adapter, send ledger ✓
 - **2 — the weekend loop** · registration, teams, proposals, review, repos ✓
-- **3 — the day** · scanning, stations, meals, ops dashboard ← *here*
-- **4 — judging** · scorecards, per-judge normalisation, awards
+- **3 — the day** · scanning, stations, meals, ops dashboard ✓
+- **4 — judging** · scorecards, per-judge normalisation, awards ← *here*
 - **5 — extras** · milestones, mentor notes, AI coach
 
 ## Licence
