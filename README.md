@@ -27,6 +27,9 @@ npm run setup                              # creates the tables
 npm start
 ```
 
+`npm test` needs none of that — it runs against the example config with no
+database.
+
 Four screens, no build step between them:
 
 | | |
