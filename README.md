@@ -150,6 +150,23 @@ a counter cannot adjudicate whether somebody was wrongly withdrawn.
 often than anything else, and a lost badge must not mean a lost lunch. Typing
 two letters searches by name.
 
+## After the event
+
+Feedback is authenticated by a **signed link, not a login** — the same HMAC that
+signs badges. Asking several hundred people to sign in to answer five questions
+is how you get a forty-response sample and then conclude the wrong things from
+it.
+
+Nothing on the form is required, and one bad field does not throw away the good
+answers: validation drops what it cannot use and keeps the rest.
+
+`summary()` reports the **response rate alongside every average**, and the
+distribution alongside every mean. An average over eleven per cent of the room
+is an anecdote wearing a number's clothes, and post-event feedback is exactly
+where that gets quoted in a report for a year. A 3.0 made of 1s and 5s is a
+different event from a 3.0 made of 3s, and only one of them has a problem to
+find.
+
 ## Deploying
 
 `npm start` runs it on anything with Node. The same handler is a single Vercel
@@ -181,6 +198,7 @@ exist, an end date before the start.
 - **4 — judging** · scorecards, per-judge normalisation, awards ✓
 - **5 — extras** · milestones, mentor notes, AI coach ✓
 - **6 — the surface** · HTTP layer, scanner UI ✓
+- **7 — after** · thank-you mail and feedback ✓
 - **next** · an ops screen, and running it for real
 
 ## Licence
