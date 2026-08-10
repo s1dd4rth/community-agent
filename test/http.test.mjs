@@ -97,3 +97,36 @@ test('a judge cannot record scans, and a station cannot score', async () => {
   assert.equal((await handle(req('/api/judge', { token: 'judge-code' }))).status, 200)
   _resetForTests()
 })
+
+test('the ops screen is served, and holds no data of its own', async () => {
+  const { handle } = await import('../lib/http/app.js')
+  const res = await handle(new Request('http://x/ops'))
+  assert.equal(res.status, 200)
+  const body = await res.text()
+  assert.match(body, /<title>Ops<\/title>/)
+  // The page is public; everything it shows comes from an endpoint that is not.
+  assert.match(body, /Authorization/)
+})
+
+test('/api/ops refuses without a credential', async () => {
+  const { handle } = await import('../lib/http/app.js')
+  const res = await handle(new Request('http://x/api/ops'))
+  assert.equal(res.status, 401)
+})
+
+test('the signing fingerprint is public and reveals no key', async () => {
+  const before = process.env.BADGE_SECRET
+  process.env.BADGE_SECRET = 'a-badge-secret-of-sufficient-length'
+  try {
+    const { handle } = await import('../lib/http/app.js')
+    const res = await handle(new Request('http://x/api/signing-key'))
+    assert.equal(res.status, 200)
+    const d = await res.json()
+    assert.equal(d.configured, true)
+    assert.equal(typeof d.fingerprint, 'string')
+    assert.ok(!process.env.BADGE_SECRET.includes(d.fingerprint))
+  } finally {
+    if (before === undefined) delete process.env.BADGE_SECRET
+    else process.env.BADGE_SECRET = before
+  }
+})
