@@ -4,6 +4,9 @@
 // Uses Node's own http server and the Request/Response the router speaks, so
 // the same handler runs unchanged on Vercel, Cloudflare or Deno — nothing here
 // is specific to how it is being served.
+import { loadEnv } from './lib/env.js'
+loadEnv()
+
 import { createServer } from 'node:http'
 import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'

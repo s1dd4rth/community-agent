@@ -3,6 +3,9 @@
 // Never from a request path: an `alter table … if not exists` was measured at
 // ~6.3 seconds against Neon in production, sitting on the badge-scanning path,
 // with four hundred people queuing.
+import { loadEnv } from '../lib/env.js'
+loadEnv()
+
 import { loadConfig } from '../lib/config.js'
 import { ensureSchema, ensureScanSchema, ensureJudgingSchema, ensureModuleSchema, ensureFeedbackSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'

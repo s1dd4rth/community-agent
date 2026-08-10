@@ -26,8 +26,14 @@ your code reports an outcome, something must have confirmed it.
 ## Tests
 
 ```bash
+npm install
 npm test
 ```
+
+Nothing to set up first: the suite runs against `hackathon.config.example.js`
+via `HACKATHON_CONFIG`, because `hackathon.config.js` is yours and is not in the
+repository. A test suite that goes red on a fresh clone teaches people that red
+is normal.
 
 No live database required: the tests use a tagged-template fake, because a test
 that needs Postgres gets skipped on a laptop at 2 AM, which is exactly when you

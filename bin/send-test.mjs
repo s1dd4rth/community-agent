@@ -7,6 +7,9 @@
 // Defaults to a dry run because every send path in this platform does. The flag
 // is the point: it is the difference between "I think this is right" and "this
 // is going to four hundred people".
+import { loadEnv } from '../lib/env.js'
+loadEnv()
+
 import { loadConfig } from '../lib/config.js'
 import { compose } from '../lib/mail/render.js'
 import { send } from '../lib/mail/index.js'
