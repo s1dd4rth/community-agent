@@ -70,7 +70,10 @@ export default {
   scanKinds: [
     { id: 'checkin',   label: 'Check-in',      day: 1, group: 'entry', prerequisite: null },
     { id: 'lunch_d1',  label: 'Lunch — Day 1', day: 1, group: 'meal',  prerequisite: 'checkin' },
-    { id: 'dinner_d1', label: 'Dinner — Day 1',day: 1, group: 'meal',  prerequisite: 'checkin', eligibility: 'overnight' },
+    { id: 'dinner_d1', label: 'Dinner — Day 1',day: 1, group: 'meal',  prerequisite: 'checkin',
+      // Only teams staying overnight. Evaluated against team attributes, so the
+      // scanner and the dashboard cannot disagree about who is entitled.
+      eligibility: { source: 'team', path: 'overnight', equals: true } },
     { id: 'goodies',   label: 'Goodie bag',    day: 1, group: 'swag',  prerequisite: 'checkin' },
     { id: 'certificate', label: 'Certificate', day: 2, group: 'swag',  prerequisite: 'checkin' },
   ],

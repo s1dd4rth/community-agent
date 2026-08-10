@@ -9,8 +9,8 @@ teams, 381 participants over one weekend). Rebuilt from scratch rather than
 forked, because that repository is full of real people's data and cannot safely
 be published.
 
-**Status: Phase 2.** Config, mail, and the weekend loop — registration through
-repositories. Not yet usable for a live event: no scanning, no judging.
+**Status: Phase 3.** Config, mail, the weekend loop, and the day — scanning,
+stations, meals, ops. Judging is still to come.
 
 ## Quick start
 
@@ -52,6 +52,32 @@ tells you when a team changed the thing afterwards.
 per registration means hundreds of empty repos and invitations that expire
 before the event starts — GitHub invitations die after seven days.
 
+## The day
+
+Scan kinds are config, and so is who is entitled to each one:
+
+```js
+{ id: 'dinner_d1', label: 'Dinner — Day 1', prerequisite: 'checkin',
+  eligibility: { source: 'team', path: 'overnight', equals: true } }
+```
+
+The scanner and the dashboard read the same rule, so they cannot disagree about
+who was entitled — which is how a completed dinner service once displayed as
+41%.
+
+Nothing may be scanned before check-in, enforced by `prerequisite`. That single
+line is what stops a walk-in collecting lunch. Check-ins are processed first
+within a batch, because a desk that was offline all morning uploads them
+alongside the meals that depend on them.
+
+Refusals carry guidance, not just a status — and none of them says "turn them
+away". A volunteer at a counter cannot adjudicate whether somebody was wrongly
+withdrawn; the help desk can, in seconds.
+
+`ops.wronglyClosed()` lists everyone you retired who has since tried to scan. It
+is the only evidence a closure was wrong, because a retired badge is refused
+rather than recorded. Run it after every meal service.
+
 ## Two rules the code enforces
 
 **Every send path defaults to a dry run.** `--send` is always explicit. This is
@@ -72,8 +98,8 @@ exist, an end date before the start.
 ## Roadmap
 
 - **1 — core** · config, mail adapter, send ledger ✓
-- **2 — the weekend loop** · registration, teams, proposals, review, repos ← *here*
-- **3 — the day** · scanning, stations, meals, ops dashboard
+- **2 — the weekend loop** · registration, teams, proposals, review, repos ✓
+- **3 — the day** · scanning, stations, meals, ops dashboard ← *here*
 - **4 — judging** · scorecards, per-judge normalisation, awards
 - **5 — extras** · milestones, mentor notes, AI coach
 

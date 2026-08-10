@@ -4,10 +4,11 @@
 // ~6.3 seconds against Neon in production, sitting on the badge-scanning path,
 // with four hundred people queuing.
 import { loadConfig } from '../lib/config.js'
-import { ensureSchema } from '../lib/schema.js'
+import { ensureSchema, ensureScanSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 
 await loadConfig()
 await ensureSchema()
+await ensureScanSchema()
 await ensureMailModel()
-console.log('schema ready: registrations, participants, teams, team_events, proposals, reviews, repos, repo_access, mail_sends')
+console.log('schema ready: registrations, participants, teams, team_events, proposals, reviews, repos, repo_access, stations, scans, scan_rejects, presence_log, mail_sends')
