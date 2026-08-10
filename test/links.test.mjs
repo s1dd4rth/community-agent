@@ -148,3 +148,44 @@ test('linksFor returns a link per code once the check passes', async () => {
     assert.match(out[0].url, /\/feedback\?c=P-0001&s=[0-9a-f]{8}$/)
   })
 })
+
+test('badgeUrlsFor checks against the scanner, not some other endpoint', async () => {
+  // Confirming that /api/feedback accepts a badge signature proves nothing
+  // about the door. This asserts which endpoint is actually probed.
+  const { badgeUrlsFor } = await import('../lib/links.js')
+  const { keyFingerprint } = await import('../lib/badges.js')
+  await withSecret(GOOD, async () => {
+    const print = keyFingerprint()
+    const asked = []
+    const fetchImpl = async (url) => {
+      asked.push(String(url))
+      return String(url).includes('/api/signing-key') ? reply(200, { fingerprint: print }) : reply(200, { ok: true })
+    }
+    const out = await badgeUrlsFor('https://example.test', ['P-0001', 'P-0002'], { fetchImpl })
+    assert.equal(out.length, 2)
+    assert.match(out[0].url, /\/scan\?c=P-0001&s=[0-9a-f]{8}$/)
+    assert.ok(asked.some((u) => u.includes('/api/scan?c=P-0001')), `probed: ${asked.join(' ')}`)
+    assert.ok(!asked.some((u) => u.includes('/api/feedback')))
+  })
+})
+
+test('a print run of four hundred is refused whole when the key is wrong', async () => {
+  const { badgeUrlsFor } = await import('../lib/links.js')
+  const { keyFingerprint } = await import('../lib/badges.js')
+  const serverPrint = await withSecret(OTHER, () => keyFingerprint())
+  await withSecret(GOOD, async () => {
+    const codes = Array.from({ length: 400 }, (_, i) => `P-${String(i).padStart(4, '0')}`)
+    const fetchImpl = async (url) => (String(url).includes('/api/signing-key')
+      ? reply(200, { fingerprint: serverPrint }) : reply(401, {}))
+    await assert.rejects(() => badgeUrlsFor('https://example.test', codes, { fetchImpl }), /DIFFERENT keys/)
+  })
+})
+
+test('badges.js pulls in nothing — it is the bottom of the stack', async () => {
+  // Guards the cycle badges → links → badges, which ESM permits and which
+  // would leave whichever module loaded second holding undefined imports.
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../lib/badges.js', import.meta.url), 'utf8')
+  const imports = [...src.matchAll(/^import .*? from '(.+?)'/gm)].map((m) => m[1])
+  assert.deepEqual(imports, ['node:crypto'])
+})
