@@ -9,8 +9,8 @@ teams, 381 participants over one weekend). Rebuilt from scratch rather than
 forked, because that repository is full of real people's data and cannot safely
 be published.
 
-**Status: Phase 1.** Config, mail, and the send ledger. Not yet usable for an
-event.
+**Status: Phase 2.** Config, mail, and the weekend loop — registration through
+repositories. Not yet usable for a live event: no scanning, no judging.
 
 ## Quick start
 
@@ -24,6 +24,33 @@ node bin/send-test.mjs you@example.com --send
 
 `mail.provider` defaults to `console`, which prints instead of sending. Leave it
 there until you are certain.
+
+## The flow
+
+```
+registration  →  teams  →  proposals  →  review  →  repos
+   (log)        (owned)   (versioned)  (explicit)  (on validation)
+```
+
+**Registrations are a log, not state.** An append-only record of what somebody
+typed into a form. Import turns them into participants once; it is idempotent
+and never deletes.
+
+That is the opposite of the system this came from, where a sync rebuilt teams
+and participants from registrations on every run. Every operational scar traces
+back to it: a track set on a team was reverted by the next sync, moving one
+person between teams meant editing her registration's team *name*, and three
+people spelling their team differently became three teams.
+
+**Teams are identified by code, never by name.** Names change; identity does not.
+
+**Proposals are versioned.** A review points at the exact version it read, so
+"what did the reviewer actually approve?" is answerable — and `driftSinceReview`
+tells you when a team changed the thing afterwards.
+
+**Repositories are created on validation**, not on registration. Creating one
+per registration means hundreds of empty repos and invitations that expire
+before the event starts — GitHub invitations die after seven days.
 
 ## Two rules the code enforces
 
@@ -44,8 +71,8 @@ exist, an end date before the start.
 
 ## Roadmap
 
-- **1 — core** · config, mail adapter, send ledger ← *here*
-- **2 — the weekend loop** · registration, teams, proposals, review, repos
+- **1 — core** · config, mail adapter, send ledger ✓
+- **2 — the weekend loop** · registration, teams, proposals, review, repos ← *here*
 - **3 — the day** · scanning, stations, meals, ops dashboard
 - **4 — judging** · scorecards, per-judge normalisation, awards
 - **5 — extras** · milestones, mentor notes, AI coach
