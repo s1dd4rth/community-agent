@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feedback</title>
+<!--
+  Reading the feedback.
+
+  THE RESPONSE RATE IS THE HEADLINE, NOT A FOOTNOTE. Every number on this page
+  is drawn from a fraction of the room. A page that opens with "4.7 — Check-in"
+  invites a conclusion the sample cannot support, and post-event feedback is
+  exactly where that mistake gets made and then quoted in a report for a year.
+  Under thirty responses it says so in words and refuses to draw the bars.
+
+  THE DISTRIBUTION SITS BESIDE EVERY MEAN. A 3.0 made of 1s and 5s is a
+  different event from a 3.0 made of 3s: one has a problem to find and the
+  other has a shrug. The low scores are the ones coloured in, because an
+  average hides exactly the people you most needed to hear from.
+
+  THE WORDS COME LAST AND ARE SHOWN IN FULL. The ratings tell you where to
+  look; the sentences tell you what happened. Nothing is truncated with an
+  ellipsis — a complaint cut off at forty characters is a complaint nobody
+  acts on.
+
+  WHAT IS MISSING IS ALSO REPORTED. Early responders hold stronger opinions in
+  both directions and the middle of the distribution arrives late, so the page
+  says when it is worth re-reading rather than pretending the picture is final.
+
+  No build step and no dependencies — one file a self-hoster can read.
+-->
+<style>
+  :root {
+    --bg:#f6f8fb; --card:#fff; --line:#e2e5ea; --text:#0d1117; --dim:#5f6368;
+    --blue:#1a73e8; --ok:#1e8e3e; --warn:#e37400; --bad:#c5221f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --text:#f5f7fa; --dim:#9aa0a6; --blue:#4c8dff }
+  }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.5 system-ui,-apple-system,sans-serif; padding-bottom:60px }
+  .wrap { max-width:860px; margin:0 auto; padding:24px 16px }
+  h1 { font-size:23px; margin:0 0 14px }
+  h2 { font-size:15px; margin:26px 0 10px }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin-bottom:12px }
+  label { display:block; font-size:13px; color:var(--dim); margin-bottom:6px }
+  input, button { font:inherit; border-radius:10px; border:1px solid var(--line); padding:12px 14px;
+                  background:var(--card); color:var(--text) }
+  input { width:100%; margin-bottom:10px }
+  .primary { background:var(--blue); color:#fff; border-color:transparent; width:100%; font-weight:600; cursor:pointer }
+  .big { font-size:32px; font-weight:800; letter-spacing:-.02em; font-variant-numeric:tabular-nums }
+  .of { font-size:17px; font-weight:500; color:var(--dim) }
+  .note { color:var(--dim); font-size:13.5px; margin:8px 0 0 }
+  .caution { color:var(--warn); font-size:14.5px; margin:10px 0 0 }
+  .err { color:var(--bad) }
+
+  .rate { display:flex; align-items:center; gap:16px; padding:12px 0; border-top:1px solid var(--line); flex-wrap:wrap }
+  .rate .label { flex:1 1 180px; font-weight:600; font-size:15px }
+  .mean { font-size:21px; font-weight:800; font-variant-numeric:tabular-nums; min-width:50px; text-align:right }
+  .spread { display:flex; gap:3px; align-items:flex-end; height:36px }
+  .spread div { width:17px; text-align:center }
+  .spread i { display:block; border-radius:2px }
+  .spread span { font-size:9px; color:var(--dim) }
+  .answered { font-size:12px; color:var(--dim); min-width:78px; text-align:right }
+
+  .tabs { display:flex; gap:8px; flex-wrap:wrap; margin:22px 0 12px }
+  .tab { padding:9px 15px; border-radius:9px; border:1px solid var(--line); cursor:pointer; font-size:14px; font-weight:600;
+         background:var(--card); color:var(--text) }
+  .tab[aria-pressed="true"] { background:var(--text); color:var(--bg); border-color:transparent }
+  .quote { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:13px 16px; margin-bottom:9px }
+  .quote p { margin:0; font-size:15px; line-height:1.55; white-space:pre-wrap }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+const app = document.getElementById('app')
+const KEY = 'ops_token'
+let token = sessionStorage.getItem(KEY) || ''
+let data = null
+let tab = 0
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]))
+
+function login(message) {
+  app.innerHTML = `
+    <h1>Feedback</h1>
+    <p class="note">${message ? `<span class="err">${esc(message)}</span>` : 'Admin token required.'}</p>
+    <div class="card">
+      <label for="t">Admin token</label>
+      <input id="t" type="password" autofocus autocomplete="current-password">
+      <button class="primary" id="go">Open</button>
+    </div>`
+  const go = () => {
+    const v = document.getElementById('t').value.trim()
+    if (!v) return
+    token = v; sessionStorage.setItem(KEY, v); load()
+  }
+  document.getElementById('go').onclick = go
+  document.getElementById('t').onkeydown = (e) => { if (e.key === 'Enter') go() }
+}
+
+async function load() {
+  try {
+    const r = await fetch('/api/feedback/summary', { headers: { Authorization: 'Bearer ' + token } })
+    if (r.status === 401 || r.status === 403) {
+      sessionStorage.removeItem(KEY); token = ''
+      return login('That token was not accepted.')
+    }
+    const d = await r.json()
+    if (!d.ok) throw new Error(d.error || 'failed')
+    data = d
+    render()
+  } catch (err) {
+    login('Could not load. ' + String(err.message || err))
+  }
+}
+
+// Under thirty responses the averages are not shown as numbers to compare.
+// Greying them out is not enough — a number on a screen gets read out in a
+// meeting whatever colour it is.
+const TOO_FEW = 30
+
+function bars(spread, muted) {
+  const max = Math.max(1, ...spread)
+  return `<div class="spread">${spread.map((n, i) => `
+    <div title="${i + 1}: ${n}">
+      <i style="height:${Math.round((n / max) * 28) || 1}px;background:${
+        muted ? 'var(--line)' : i <= 1 ? 'var(--bad)' : i === 2 ? 'var(--warn)' : 'var(--ok)'}"></i>
+      <span>${i + 1}</span>
+    </div>`).join('')}</div>`
+}
+
+function render() {
+  const d = data
+  const few = d.responses < TOO_FEW
+  const rate = d.responseRate === null
+    ? '<p class="note">Nobody has been sent a feedback link yet, so there is no rate to report.</p>'
+    : `<p class="note">${d.responses} of ${d.population} people who were asked. The denominator is
+       invitations that actually went out, not everyone who attended.</p>`
+
+  const ratings = d.ratings.map((r) => `
+    <div class="rate">
+      <div class="label">${esc(r.label)}</div>
+      <div class="mean" style="color:${
+        r.mean === null || few ? 'var(--dim)' : r.mean < 3.5 ? 'var(--bad)' : r.mean < 4.2 ? 'var(--warn)' : 'var(--ok)'}">
+        ${few ? '·' : (r.mean ?? '—')}
+      </div>
+      ${bars(r.spread, few)}
+      <div class="answered">${r.answered} answered</div>
+    </div>`).join('')
+
+  const withText = d.open.filter((o) => o.responses.length)
+  const current = withText[tab]
+
+  app.innerHTML = `
+    <h1>Feedback</h1>
+
+    <div class="card">
+      <div class="big">${d.responses}${d.responseRate !== null
+        ? ` <span class="of">of ${d.population} · ${d.responseRate}%</span>` : ''}</div>
+      ${rate}
+      ${few ? `<p class="caution">Fewer than ${TOO_FEW} responses. The averages are hidden on purpose —
+        read the words instead. A number this thin gets quoted for a year.</p>` : ''}
+      <p class="note">Early responders hold stronger opinions in both directions; the middle of the
+        distribution arrives late. Worth re-reading in a few days.</p>
+    </div>
+
+    <div class="card" style="padding-top:4px">
+      ${ratings || '<p class="note">No rating questions configured.</p>'}
+    </div>
+
+    ${withText.length ? `
+      <div class="tabs">
+        ${withText.map((o, i) => `<button class="tab" aria-pressed="${i === tab}" data-i="${i}">
+          ${esc(o.label)} (${o.responses.length})</button>`).join('')}
+      </div>
+      ${current.responses.map((t) => `<div class="quote"><p>${esc(t)}</p></div>`).join('')}
+    ` : '<h2>Nothing written in yet</h2><p class="note">The ratings tell you where to look; these tell you what happened.</p>'}
+  `
+
+  app.querySelectorAll('.tab').forEach((b) => {
+    b.onclick = () => { tab = Number(b.dataset.i); render() }
+  })
+}
+
+token ? load() : login()
+</script>
+</body>
+</html>

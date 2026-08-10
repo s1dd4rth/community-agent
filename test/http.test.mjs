@@ -130,3 +130,28 @@ test('the signing fingerprint is public and reveals no key', async () => {
     else process.env.BADGE_SECRET = before
   }
 })
+
+test('every link linkFor generates has a page behind it', async () => {
+  // The regression that prompted this: linkFor produced /feedback?c=…&s=… and
+  // nothing served /feedback, so every invitation would have 404'd. Asserting
+  // the two halves agree, rather than trusting that they do.
+  const before = process.env.BADGE_SECRET
+  process.env.BADGE_SECRET = 'a-badge-secret-of-sufficient-length'
+  try {
+    const { linkFor } = await import('../lib/feedback.js')
+    const { handle } = await import('../lib/http/app.js')
+    const url = new URL(linkFor('http://x', 'P-0001'))
+    const res = await handle(new Request('http://x' + url.pathname + url.search))
+    assert.equal(res.status, 200, `${url.pathname} is not served`)
+    assert.match(await res.text(), /<title>How was it\?<\/title>/)
+  } finally {
+    if (before === undefined) delete process.env.BADGE_SECRET
+    else process.env.BADGE_SECRET = before
+  }
+})
+
+test('the feedback summary screen is served and needs a token for its data', async () => {
+  const { handle } = await import('../lib/http/app.js')
+  assert.equal((await handle(new Request('http://x/feedback/summary'))).status, 200)
+  assert.equal((await handle(new Request('http://x/api/feedback/summary'))).status, 401)
+})
