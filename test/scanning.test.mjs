@@ -5,7 +5,11 @@ import { _setDbForTests, _resetForTests } from '../lib/db.js'
 import { _resetForTests as resetConfig } from '../lib/config.js'
 
 process.env.BADGE_SECRET = 'test-secret-at-least-16-chars-long'
-process.env.HACKATHON_CONFIG = 'hackathon.config.js'
+// The EXAMPLE config, never the operator's own: hackathon.config.js is
+// gitignored, so a suite that reads it goes red on a fresh clone — which
+// teaches a new contributor that red is normal. ||= so a developer or CI
+// can still point this somewhere else.
+process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
 
 const { eligible, recordScans } = await import('../lib/scanning.js')
 const { sign, verify } = await import('../lib/badges.js')

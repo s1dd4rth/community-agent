@@ -35,7 +35,7 @@
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
     "mail:test": "node bin/send-test.mjs",
-    "test": "HACKATHON_CONFIG=hackathon.config.example.js node --test \"test/**/*.test.mjs\""
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4"

@@ -2,7 +2,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { _setDbForTests, _resetForTests } from '../lib/db.js'
-process.env.HACKATHON_CONFIG = 'hackathon.config.js'
+// The EXAMPLE config, never the operator's own: hackathon.config.js is
+// gitignored, so a suite that reads it goes red on a fresh clone — which
+// teaches a new contributor that red is normal. ||= so a developer or CI
+// can still point this somewhere else.
+process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
 process.env.ADMIN_TOKEN = 'admin-token-for-tests-0000000000'
 const { handle } = await import('../lib/http/app.js')
 

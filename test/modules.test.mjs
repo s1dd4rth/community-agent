@@ -53,7 +53,7 @@ const mentors = await import('../lib/mentors.js')
 const fakeConfig = async () => {
   const c = await import('../lib/config.js')
   c._resetForTests()
-  process.env.HACKATHON_CONFIG = 'hackathon.config.js'
+  process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
 }
 
 test('points-only is allowed — it used to silently do nothing', async () => {
