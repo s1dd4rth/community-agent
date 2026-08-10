@@ -96,3 +96,15 @@ test('a withdrawn team cannot be scored', async () => {
 test('judge codes avoid characters that are misread aloud', () => {
   for (let i = 0; i < 200; i++) assert.doesNotMatch(newJudgeCode(), /[0O1IL]/)
 })
+
+test('a judge added without an email is warned about, not silently unreachable', async () => {
+  const warnings = []
+  const keep = console.warn
+  console.warn = (m) => warnings.push(m)
+  _setDbForTests(() => Promise.resolve([{ id: 1, token: 'X', name: 'A', email: null, panel: null }]))
+  const { addJudge } = await import('../lib/judging.js')
+  await addJudge('Nameless')
+  console.warn = keep
+  _resetForTests()
+  assert.match(warnings[0], /will not be able to reach them after the event/)
+})
