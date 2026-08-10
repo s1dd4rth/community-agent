@@ -9,18 +9,25 @@ teams, 381 participants over one weekend). Rebuilt from scratch rather than
 forked, because that repository is full of real people's data and cannot safely
 be published.
 
-**Status: Phase 5 — feature complete as a library.** Registration through
-awards, plus the optional modules. What it does not yet have is an HTTP layer or
-a scanner UI, so nothing here can be touched by a volunteer with a phone.
+**Status: usable.** Registration through awards, the optional modules, an HTTP
+layer and a scanner a volunteer can open on their phone. Not yet battle-tested:
+it has run zero events.
 
 ## Quick start
 
 ```bash
 npm install
-cp .env.example .env                       # DATABASE_URL, provider keys
+cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
 cp hackathon.config.example.js hackathon.config.js
-node bin/send-test.mjs you@example.com     # dry run
-node bin/send-test.mjs you@example.com --send
+npm run setup                              # creates the tables
+npm start                                  # scanner at localhost:3000/scan
+```
+
+Mint a desk token, open the scanner on a phone, paste it in:
+
+```js
+import { mint } from './lib/stations.js'
+await mint('Gate 2 — check-in A', ['checkin'])
 ```
 
 `mail.provider` defaults to `console`, which prints instead of sending. Leave it
@@ -126,6 +133,29 @@ a batching window. Build only that half and teams sit unreviewed with nothing
 telling them — thirty-nine were stranded that way. `health()` exists because a
 failing scheduled job is silent by default; ask it rather than trusting a cron.
 
+## The scanner
+
+One HTML file, no build step, no dependencies — because a scanner that needs a
+200KB download on venue wifi is a scanner that does not start.
+
+It **queues offline**. Venue wifi fails at exactly the moment four hundred
+people arrive; scans go to localStorage and upload when signal returns. The
+volunteer is told the queue is saving and told not to stop.
+
+**Every refusal carries guidance**, served from the same place the API uses so
+no two surfaces disagree — and none of it says turn anybody away. A volunteer at
+a counter cannot adjudicate whether somebody was wrongly withdrawn.
+
+**Manual entry is always available.** Bright sun defeats phone cameras more
+often than anything else, and a lost badge must not mean a lost lunch. Typing
+two letters searches by name.
+
+## Deploying
+
+`npm start` runs it on anything with Node. The same handler is a single Vercel
+function via `api/index.js` — one function for every route, because the Hobby
+plan allows twelve and a file per endpoint hits that ceiling immediately.
+
 ## Two rules the code enforces
 
 **Every send path defaults to a dry run.** `--send` is always explicit. This is
@@ -150,7 +180,8 @@ exist, an end date before the start.
 - **3 — the day** · scanning, stations, meals, ops dashboard ✓
 - **4 — judging** · scorecards, per-judge normalisation, awards ✓
 - **5 — extras** · milestones, mentor notes, AI coach ✓
-- **next** · HTTP layer and the scanner UI — a volunteer cannot use a library
+- **6 — the surface** · HTTP layer, scanner UI ✓
+- **next** · an ops screen, and running it for real
 
 ## Licence
 

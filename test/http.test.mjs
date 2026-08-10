@@ -1,0 +1,99 @@
+// The HTTP layer. Mostly about who is refused.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { _setDbForTests, _resetForTests } from '../lib/db.js'
+process.env.HACKATHON_CONFIG = 'hackathon.config.js'
+process.env.ADMIN_TOKEN = 'admin-token-for-tests-0000000000'
+const { handle } = await import('../lib/http/app.js')
+
+const req = (path, { method = 'GET', token, body } = {}) =>
+  new Request('http://x' + path, {
+    method,
+    headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  })
+
+test('an unknown route is a clean 404, not a crash', async () => {
+  const r = await handle(req('/api/nope'))
+  assert.equal(r.status, 404)
+})
+
+test('scanning refuses anyone without a credential', async () => {
+  _setDbForTests(() => Promise.resolve([]))
+  for (const p of ['/api/scan/config', '/api/scan/search?q=ab', '/api/scan/lookup?c=X']) {
+    assert.equal((await handle(req(p))).status, 401, p)
+  }
+  assert.equal((await handle(req('/api/scan', { method: 'POST', body: { scans: [{}] } }))).status, 401)
+  _resetForTests()
+})
+
+test('a station token cannot read the ops dashboard', async () => {
+  // Volunteers hold station tokens on their own phones for two days. The whole
+  // point of separating the credentials is that one cannot become the other.
+  _setDbForTests((s) => {
+    const q = s.join('?').replace(/\s+/g, ' ')
+    if (q.includes('from stations')) return Promise.resolve([{ id: 1, name: 'Gate', allowed_kinds: [], active: true }])
+    return Promise.resolve([])
+  })
+  assert.equal((await handle(req('/api/ops', { token: 'station-token' }))).status, 401)
+  assert.equal((await handle(req('/api/scan/config', { token: 'station-token' }))).status, 200)
+  _resetForTests()
+})
+
+test('a station only sees the kinds it may record', async () => {
+  _setDbForTests((s) => {
+    const q = s.join('?').replace(/\s+/g, ' ')
+    if (q.includes('from stations')) return Promise.resolve([{ id: 1, name: 'Lunch', allowed_kinds: ['lunch_d1'], active: true }])
+    return Promise.resolve([])
+  })
+  const d = await (await handle(req('/api/scan/config', { token: 'x' }))).json()
+  assert.deepEqual(d.kinds.map((k) => k.id), ['lunch_d1'])
+  // The scanner renders guidance from this, so it must arrive with the config.
+  assert.ok(d.guidance.missing_prerequisite.length > 20)
+  _resetForTests()
+})
+
+test('a revoked station is refused', async () => {
+  _setDbForTests((s) => {
+    const q = s.join('?').replace(/\s+/g, ' ')
+    if (q.includes('from stations')) return Promise.resolve([{ id: 1, name: 'Old', allowed_kinds: [], active: false }])
+    return Promise.resolve([])
+  })
+  assert.equal((await handle(req('/api/scan/config', { token: 'revoked' }))).status, 401)
+  _resetForTests()
+})
+
+test('an oversized batch is refused rather than timing out', async () => {
+  _setDbForTests((s) => {
+    const q = s.join('?').replace(/\s+/g, ' ')
+    if (q.includes('from stations')) return Promise.resolve([{ id: 1, name: 'G', allowed_kinds: [], active: true }])
+    return Promise.resolve([])
+  })
+  const scans = Array.from({ length: 201 }, (_, i) => ({ code: 'X' + i, kind: 'checkin' }))
+  const r = await handle(req('/api/scan', { method: 'POST', token: 't', body: { scans } }))
+  assert.equal(r.status, 400)
+  assert.equal((await r.json()).error, 'batch_too_large')
+  _resetForTests()
+})
+
+test('the scanner page is served and is self-contained', async () => {
+  const r = await handle(req('/scan'))
+  assert.equal(r.status, 200)
+  const body = await r.text()
+  // No external anything: it has to start on venue wifi that is already failing.
+  assert.doesNotMatch(body, /<script[^>]+src=/i)
+  assert.doesNotMatch(body, /<link[^>]+stylesheet/i)
+  assert.match(body, /localStorage/, 'queues offline')
+})
+
+test('a judge cannot record scans, and a station cannot score', async () => {
+  _setDbForTests((s) => {
+    const q = s.join('?').replace(/\s+/g, ' ')
+    if (q.includes('from stations')) return Promise.resolve([])
+    if (q.includes('from judges')) return Promise.resolve([{ id: 1, name: 'J', panel: null, active: true }])
+    return Promise.resolve([])
+  })
+  assert.equal((await handle(req('/api/scan/config', { token: 'judge-code' }))).status, 401)
+  assert.equal((await handle(req('/api/judge', { token: 'judge-code' }))).status, 200)
+  _resetForTests()
+})

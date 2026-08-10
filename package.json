@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "setup": "node bin/setup.mjs",
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs",
     "mail:test": "node bin/send-test.mjs",
     "test": "node --test \"test/**/*.test.mjs\""
   },

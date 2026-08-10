@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scan</title>
+<!--
+  The scanner. One screen, used one-handed, at arm's length, in a queue, often
+  in bright sunlight at a gate.
+
+  Design constraints that are not negotiable, each learned at a desk:
+
+    IT MUST WORK OFFLINE. Venue wifi fails at exactly the moment four hundred
+    people arrive. Scans queue in localStorage and upload when signal returns;
+    the volunteer is told the queue is saving and told NOT to stop.
+
+    THE RESULT MUST BE READABLE WITHOUT FOCUSING. Full-bleed colour, huge type.
+    A volunteer glances, hands over a bag, and looks at the next person.
+
+    EVERY REFUSAL SAYS WHAT TO DO. "Not on the list" is useless on its own. The
+    guidance comes from the server so every surface says the same thing, and
+    none of it says turn anybody away.
+
+    MANUAL ENTRY IS ALWAYS THERE. Bright sun defeats phone cameras more often
+    than anything else, and a lost badge must not mean a lost lunch.
+
+  No build step and no dependencies. This is one file a self-hoster can read.
+-->
+<style>
+  :root {
+    --bg:#0f1115; --card:#1a1d24; --line:#2a2f3a; --text:#f5f7fa; --dim:#9aa0a6;
+    --ok:#1e8e3e; --bad:#c5221f; --warn:#e37400; --blue:#1a73e8;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,-apple-system,sans-serif;
+         padding-bottom:env(safe-area-inset-bottom) }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:8px;
+         padding:10px 16px; border-bottom:1px solid var(--line); font-size:13px; position:sticky; top:0; background:var(--bg); z-index:5 }
+  .wrap { padding:16px; max-width:640px; margin:0 auto }
+  button { font:inherit; font-weight:600; border:none; border-radius:12px; padding:16px; cursor:pointer;
+           background:var(--card); color:var(--text) }
+  button:active { transform:scale(.99) }
+  .primary { background:var(--blue); color:#fff; font-size:18px; width:100% }
+  .kinds { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:16px }
+  .kind { padding:18px 14px; font-size:17px; border:2px solid transparent }
+  .kind[aria-pressed="true"] { border-color:var(--blue); background:#12233d }
+  /* The result panel is the whole point: colour first, name second, guidance third. */
+  .result { border-radius:14px; padding:20px; margin-bottom:14px }
+  .result h2 { margin:0; font-size:26px; letter-spacing:-.02em }
+  .result .who { font-size:19px; margin-top:4px }
+  .result .team { opacity:.85; font-size:14px }
+  .result .say { margin-top:10px; font-size:14.5px; opacity:.95 }
+  .ok{background:var(--ok)} .bad{background:var(--bad)} .warn{background:var(--warn)}
+  input { width:100%; padding:16px; font-size:18px; border-radius:12px; border:1px solid var(--line);
+          background:var(--card); color:var(--text) }
+  video { width:100%; border-radius:12px; background:#000; aspect-ratio:4/3; object-fit:cover }
+  .row { display:flex; gap:10px; margin-top:10px }
+  .row > * { flex:1 }
+  .muted { color:var(--dim); font-size:13px }
+  .log div { padding:8px 0; border-top:1px solid var(--line); font-size:13.5px; display:flex; gap:8px }
+  .hit { padding:14px; border-top:1px solid var(--line); cursor:pointer }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span id="net">● online</span>
+  <span id="who" class="muted"></span>
+</div>
+<div class="wrap" id="app">
+  <div id="signin">
+    <h1 style="font-size:22px">Scanner</h1>
+    <p class="muted">Paste the code for this desk. You only do this once on this phone.</p>
+    <input id="token" type="password" placeholder="Station code" autocomplete="off">
+    <div class="row"><button class="primary" id="go">Start</button></div>
+    <p class="muted" id="err" style="color:var(--bad)"></p>
+  </div>
+
+  <div id="main" hidden>
+    <div class="kinds" id="kinds"></div>
+    <div id="result"></div>
+    <div id="camwrap" hidden><video id="video" playsinline muted></video><canvas id="canvas" hidden></canvas></div>
+    <div class="row">
+      <button id="camera">Scan a badge</button>
+      <button id="manualBtn">Type a code</button>
+    </div>
+    <div id="manual" hidden style="margin-top:12px">
+      <input id="code" placeholder="Code, or a name to search" autocomplete="off" autocapitalize="characters">
+      <div class="row"><button class="primary" id="record">Record</button></div>
+      <div id="hits"></div>
+    </div>
+    <p class="muted" style="margin-top:20px">Recent</p>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+
+<script>
+const KEY='scanner.token', KIND='scanner.kind', QUEUE='scanner.queue', SEEN='scanner.seen'
+const $=id=>document.getElementById(id)
+const store={get:k=>{try{return JSON.parse(localStorage.getItem(k))||null}catch{return null}},
+             set:(k,v)=>localStorage.setItem(k,JSON.stringify(v))}
+let token=localStorage.getItem(KEY)||'', cfg=null, kind=localStorage.getItem(KIND)||'', busy=false
+
+const queue=()=>store.get(QUEUE)||[]
+const setQueue=q=>store.set(QUEUE,q)
+const seen=()=>store.get(SEEN)||{}
+const markSeen=(c,k)=>{const s=seen();s[c+'|'+k]=1;store.set(SEEN,s)}
+
+function netLabel(){
+  const q=queue().length
+  $('net').textContent = navigator.onLine
+    ? (q? `● ${q} to sync${busy?'…':''}` : '● online')
+    : `● offline — ${q} saved`
+  $('net').style.color = navigator.onLine ? 'var(--ok)' : 'var(--warn)'
+}
+addEventListener('online',()=>{netLabel();flush()}); addEventListener('offline',netLabel)
+
+async function start(t){
+  const r=await fetch('/api/scan/config',{headers:{Authorization:'Bearer '+t}})
+  if(!r.ok){ $('err').textContent='That code was not accepted. Check with an organiser.'; return }
+  cfg=await r.json(); token=t; localStorage.setItem(KEY,t)
+  $('signin').hidden=true; $('main').hidden=false
+  $('who').textContent=cfg.station+' · '+cfg.event
+  $('kinds').innerHTML=cfg.kinds.map(k=>
+    `<button class="kind" data-k="${k.id}" aria-pressed="${k.id===kind}">${k.label}</button>`).join('')
+  $('kinds').onclick=e=>{const b=e.target.closest('.kind'); if(!b)return
+    kind=b.dataset.k; localStorage.setItem(KIND,kind)
+    ;[...$('kinds').children].forEach(c=>c.setAttribute('aria-pressed',c.dataset.k===kind))}
+  netLabel(); flush()
+}
+
+function show(res){
+  const tone = res.status==='recorded' ? 'ok' : res.status==='queued' ? 'warn' : 'bad'
+  const say = cfg.guidance[res.status]||''
+  $('result').innerHTML=`<div class="result ${tone}">
+    <h2>${cfg.statusText[res.status]||res.status}</h2>
+    <div class="who">${(res.person&&res.person.name)||res.code}</div>
+    ${res.person&&res.person.team_name?`<div class="team">${res.person.team_name}</div>`:''}
+    ${say?`<div class="say">${say}</div>`:''}
+  </div>`
+  const l=$('log'); const row=document.createElement('div')
+  row.innerHTML=`<span class="muted">${new Date().toTimeString().slice(0,5)}</span>
+                 <span style="flex:1">${(res.person&&res.person.name)||res.code}</span>
+                 <span class="muted">${res.status}</span>`
+  l.prepend(row); while(l.children.length>12) l.lastChild.remove()
+}
+
+async function record(code,sig,manual){
+  code=(code||'').toUpperCase().trim()
+  if(!code) return
+  if(!kind){ alert('Pick what you are scanning for first.'); return }
+  // Local duplicate check so the counter gets an answer with no network. The
+  // server's unique index remains the source of truth.
+  if(seen()[code+'|'+kind]){ show({status:'duplicate',code}); return }
+
+  const scan={client_scan_id:crypto.randomUUID(),code,sig:sig||undefined,kind,manual:!!manual,
+              scanned_at:new Date().toISOString()}
+  const q=queue(); q.push(scan); setQueue(q); markSeen(code,kind)
+  show({status:'queued',code}); netLabel()
+  if(navigator.onLine) flush()
+}
+
+async function flush(){
+  const q=queue(); if(!q.length||!navigator.onLine||busy) return
+  busy=true; netLabel()
+  try{
+    const r=await fetch('/api/scan',{method:'POST',
+      headers:{Authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify({scans:q.slice(0,200)})})
+    const d=await r.json()
+    if(d.ok){
+      const done=new Set(d.results.map(x=>x.client_scan_id))
+      setQueue(queue().filter(s=>!done.has(s.client_scan_id)))
+      const last=d.results[d.results.length-1]; if(last) show(last)
+    }
+  }catch{ /* still offline — leave the queue alone, it is safe to replay */ }
+  finally{ busy=false; netLabel() }
+}
+setInterval(()=>{ if(navigator.onLine) flush() },15000)
+
+$('go').onclick=()=>start($('token').value.trim())
+$('manualBtn').onclick=()=>{ $('manual').hidden=!$('manual').hidden; $('code').focus() }
+$('record').onclick=()=>{ record($('code').value,null,true); $('code').value=''; $('hits').innerHTML='' }
+$('code').oninput=async e=>{
+  const v=e.target.value.trim()
+  if(v.length<2||/^[A-Za-z0-9]+-\d+$/.test(v)){ $('hits').innerHTML=''; return }
+  const r=await fetch('/api/scan/search?q='+encodeURIComponent(v),{headers:{Authorization:'Bearer '+token}})
+  const d=await r.json()
+  $('hits').innerHTML=(d.results||[]).map(p=>
+    `<div class="hit" data-c="${p.code}"><b>${p.name}</b><div class="muted">${p.team_name||''} · ${p.code}</div></div>`).join('')
+}
+$('hits').onclick=e=>{const h=e.target.closest('.hit'); if(h){ record(h.dataset.c,null,true); $('code').value=''; $('hits').innerHTML='' }}
+
+// Camera. BarcodeDetector where it exists; otherwise manual entry, which is
+// always available anyway. No QR library is bundled — a scanner that needs a
+// 200KB download on venue wifi is a scanner that does not start.
+$('camera').onclick=async()=>{
+  const w=$('camwrap')
+  if(!w.hidden){ w.hidden=true; stop(); return }
+  if(!('BarcodeDetector' in window)){ alert('This browser cannot use the camera for QR codes. Use "Type a code" — it works exactly the same.'); return }
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}})
+    $('video').srcObject=stream; await $('video').play(); w.hidden=false
+    const det=new BarcodeDetector({formats:['qr_code']})
+    let last=''
+    const tick=async()=>{
+      if(w.hidden) return
+      try{
+        const codes=await det.detect($('video'))
+        if(codes[0]){
+          const u=new URL(codes[0].rawValue,location.origin)
+          const c=u.searchParams.get('c'), s=u.searchParams.get('s')
+          if(c&&c+s!==last){ last=c+s; record(c,s,false); navigator.vibrate?.(40) }
+        }
+      }catch{}
+      requestAnimationFrame(tick)
+    }
+    tick()
+  }catch{ alert('Could not open the camera. Use "Type a code".') }
+}
+function stop(){ const s=$('video').srcObject; if(s) s.getTracks().forEach(t=>t.stop()); $('video').srcObject=null }
+
+if(token) start(token); else netLabel()
+</script>
+</body>
+</html>
