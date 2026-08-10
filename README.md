@@ -4,14 +4,13 @@ A platform for running hackathons and buildathons: registration through
 judging, with the operational parts — badges, scanning, meals, mentors — that
 usually get improvised on the day.
 
-Extracted from the system that ran Tech for Good 2026 (1,031 registrations, 111
-teams, 381 participants over one weekend). Rebuilt from scratch rather than
-forked, because that repository is full of real people's data and cannot safely
-be published.
+Every design in here was run against a real event first. Tech for Good 2026 was
+built as the proving ground for this: an event we ran ourselves, at full scale,
+so that what gets released is a system that has already met four hundred people
+in a queue rather than a set of good intentions.
 
-**Status: usable.** Registration through awards, the optional modules, an HTTP
-layer and a scanner a volunteer can open on their phone. Not yet battle-tested:
-it has run zero events.
+**Status: designs proven, implementation new.** That distinction is the whole
+of the honest claim, and it is set out in [Provenance](#provenance) below.
 
 ## Quick start
 
@@ -41,6 +40,46 @@ await mint('Gate 2 — check-in A', ['checkin'])
 
 `mail.provider` defaults to `console`, which prints instead of sending. Leave it
 there until you are certain.
+
+## Provenance
+
+The platform is a clean-room rebuild. Not a fork — the event repository holds
+real people's data and cannot be published — so the code here is new code, and
+it shares no file with the system that ran the weekend.
+
+What that run settled, at this scale:
+
+| | |
+|---|---|
+| Registrations | 1,031 |
+| Teams formed | 279, of which 261 stayed live |
+| Proposals through review, with repositories | 129 |
+| Participants | 927 imported, 372 checked in |
+| Badge scans | 1,877 |
+| Scorecards | 204, across 111 teams judged |
+| Feedback responses | 55 |
+
+**Settled by that run — the rules.** Check-in gating every other scan. Each scan
+kind carrying its own eligible population. Per-judge score normalisation. Awards
+resolved to distinct teams. Refusal guidance that never tells a volunteer to
+turn somebody away. Offline scan queues that are safe to replay. These are not
+guesses that seemed reasonable; each one is a shape the weekend forced, and
+several replaced a first attempt that failed in front of people.
+
+**Not settled — this implementation of them.** The rules ran; this code did not.
+And some of it is deliberately *unlike* what ran, because what ran was wrong:
+
+| Behaviour here | What happened without it |
+|---|---|
+| A send is recorded only when the provider confirms it | A batch reported "9 sent" while all nine had failed |
+| Quota and burst rate limits handled apart | A daily cap retried through, delivering nothing for an afternoon |
+| Signed links checked against the verifier before sending | 256 people received a link signed with the wrong key |
+| A test asserting every generated link has a route | `/feedback` had none, so every invitation would have 404'd |
+
+Those are corrections, which means they are better than what shipped and have
+never been proven at volume. The cheapest way to close that gap is to run this
+alongside your own event — the scanner and the ops screen against a copy of
+your data — rather than trusting a test suite written beside the code it tests.
 
 ## The flow
 
@@ -281,7 +320,7 @@ on purpose: a check that needs a credential is a check nobody runs.
 - **6 — the surface** · HTTP layer, scanner UI ✓
 - **7 — after** · thank-you mail and feedback ✓
 - **8 — the screens** · ops, feedback form, feedback summary ✓
-- **next** · running it for real
+- **next** · a second event, run on this rather than beside it
 
 ## Licence
 
