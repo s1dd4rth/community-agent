@@ -39,6 +39,29 @@ Four screens, no build step between them:
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
 
+### `/ops` — the floor
+
+Collected *of eligible*, in words, with the percentage the smallest thing in the
+row. Problems sit above the numbers, because a thing you have to go and look for
+during a busy hour is a thing nobody looks at.
+
+![The ops screen](docs/img/ops.png)
+
+### `/feedback` — what a participant opens
+
+No login: the link carries the code and its signature. Nothing on it is
+required, and Send is always enabled.
+
+![The feedback form](docs/img/feedback-form.png)
+
+### `/feedback/summary` — what the answers say
+
+The response rate is the headline. Under thirty responses the averages are
+hidden outright rather than greyed, because a number on a screen gets read out
+in a meeting whatever colour it is.
+
+![The feedback summary](docs/img/feedback.png)
+
 Mint a desk token, open the scanner on a phone, paste it in:
 
 ```js
@@ -229,9 +252,18 @@ ledger — not everyone who attended, and not everyone who registered.
 
 ## Deploying
 
-`npm start` runs it on anything with Node. The same handler is a single Vercel
-function via `api/index.js` — one function for every route, because the Hobby
-plan allows twelve and a file per endpoint hits that ceiling immediately.
+`npm start` runs it on anything with Node 22 or newer. The same handler is a
+single Vercel function via `api/index.js` — one function for every route,
+because the Hobby plan allows twelve and a file per endpoint hits that ceiling
+immediately.
+
+`vercel.json` carries `includeFiles: public/**`, and it is load-bearing: the
+pages are read from disk with `readFileSync` at startup, and Vercel's bundler
+traces imports rather than computed paths, so without it the function deploys
+cleanly and then 500s on every page. The handler itself is tested — a Request
+in, a Response out, `/scan`, `/ops`, `/feedback` and `/api/signing-key` all
+200 — but **nobody has deployed it to Vercel yet.** If you are the first, that
+line is the one to suspect.
 
 ## Three rules the code enforces
 
