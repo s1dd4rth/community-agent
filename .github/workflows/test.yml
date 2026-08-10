@@ -17,10 +17,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The floor is what we claim in package.json engines. If a version here
-        # fails, either the code or the claim is wrong — and the claim is the
-        # one that misleads people.
-        node: ['20.x', '22.x', '24.x']
+        # The floor is what package.json engines claims. It said >=18 until CI
+        # said otherwise: the test glob needs Node 21+, so 20 could not run the
+        # suite at all. 20 also went end-of-life in April, so the honest floor
+        # is 22 — and now a wrong claim here fails the build instead of failing
+        # a stranger.
+        node: ['22.x', '24.x']
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -72,13 +74,18 @@ jobs:
         with: { fetch-depth: 0 }
       - name: no secrets in any commit
         run: |
-          if git log -p --all | grep -nEi '(sk-[a-zA-Z0-9]{16,}|re_[a-zA-Z0-9]{16,}|ghp_[a-zA-Z0-9]{20,}|github_pat_|AIza[0-9A-Za-z_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY)'; then
+          # Excluding this file: it contains the patterns, so scanning its own
+          # diff matched 'github_pat_' and failed the build on the commit that
+          # added the check. A guard that cries wolf on every run gets disabled,
+          # and then it is not a guard.
+          if git log -p --all -- . ':(exclude).github/workflows/*' \
+             | grep -nEi '(sk-[a-zA-Z0-9]{16,}|re_[a-zA-Z0-9]{16,}|ghp_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9]{10,}|AIza[0-9A-Za-z_-]{30,}|BEGIN [A-Z ]*PRIVATE KEY)'; then
             echo "::error::a credential appears in history"; exit 1
           fi
           echo "clean"
       - name: no real addresses outside the examples
         run: |
-          hits=$(git grep -hEoi '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' -- . \
+          hits=$(git grep -hEoi '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' -- . ':(exclude).github/workflows/*' \
             | grep -Evi 'example\.(org|com|test|invalid)|@x\b|a@b\.c|d@e\.f|localhost|noreply@|your-' || true)
           if [ -n "$hits" ]; then echo "::error::real addresses: $hits"; exit 1; fi
           echo "clean"
