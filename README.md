@@ -9,8 +9,9 @@ teams, 381 participants over one weekend). Rebuilt from scratch rather than
 forked, because that repository is full of real people's data and cannot safely
 be published.
 
-**Status: Phase 4.** Registration through awards. Usable end to end for an
-event; the optional extras — milestones, mentor notes, AI coach — are Phase 5.
+**Status: Phase 5 — feature complete as a library.** Registration through
+awards, plus the optional modules. What it does not yet have is an HTTP layer or
+a scanner UI, so nothing here can be touched by a volunteer with a phone.
 
 ## Quick start
 
@@ -103,6 +104,28 @@ capacity({ teams: 111, judges: 7, windowMinutes: 120, judgesPerTeam: 2 })
 Three point eight minutes is not enough for a team to demo anything. Run this
 the week before, not the afternoon of.
 
+## Optional modules
+
+Switched on in config; each creates its own tables only when enabled.
+
+**Milestones** — a checklist committed into every team's repository. Teams tick
+where they already work, and an organiser reads the state of a hundred teams
+without asking a question. Two warnings live in the code: ticking a box *is* a
+commit, so a team can look active on every dashboard with an empty repository —
+read it beside what is actually there. And an unreadable repo is its own state,
+excluded from totals, never counted as zero.
+
+**Mentor notes** — advice, never a score. Points are a recommendation that sits
+beside the note for the panel. `save()` returns a result you must check, because
+its predecessor cleared the form whatever happened and mentors watched notes
+vanish believing they were filed.
+
+**Coach** — automated feedback before a human reads a proposal. The sweep is
+load-bearing, not a convenience: submitting queues a review, and the cooldown is
+a batching window. Build only that half and teams sit unreviewed with nothing
+telling them — thirty-nine were stranded that way. `health()` exists because a
+failing scheduled job is silent by default; ask it rather than trusting a cron.
+
 ## Two rules the code enforces
 
 **Every send path defaults to a dry run.** `--send` is always explicit. This is
@@ -125,8 +148,9 @@ exist, an end date before the start.
 - **1 — core** · config, mail adapter, send ledger ✓
 - **2 — the weekend loop** · registration, teams, proposals, review, repos ✓
 - **3 — the day** · scanning, stations, meals, ops dashboard ✓
-- **4 — judging** · scorecards, per-judge normalisation, awards ← *here*
-- **5 — extras** · milestones, mentor notes, AI coach
+- **4 — judging** · scorecards, per-judge normalisation, awards ✓
+- **5 — extras** · milestones, mentor notes, AI coach ✓
+- **next** · HTTP layer and the scanner UI — a volunteer cannot use a library
 
 ## Licence
 

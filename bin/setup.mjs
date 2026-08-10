@@ -4,12 +4,15 @@
 // ~6.3 seconds against Neon in production, sitting on the badge-scanning path,
 // with four hundred people queuing.
 import { loadConfig } from '../lib/config.js'
-import { ensureSchema, ensureScanSchema, ensureJudgingSchema } from '../lib/schema.js'
+import { ensureSchema, ensureScanSchema, ensureJudgingSchema, ensureModuleSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 
-await loadConfig()
+const config = await loadConfig()
 await ensureSchema()
 await ensureScanSchema()
 await ensureJudgingSchema()
+await ensureModuleSchema(config.modules || {})
 await ensureMailModel()
-console.log('schema ready: registrations, participants, teams, team_events, proposals, reviews, repos, repo_access, stations, scans, scan_rejects, presence_log, judges, scores, mail_sends')
+console.log('schema ready: registrations, participants, teams, team_events, proposals, reviews, repos, repo_access, stations, scans, scan_rejects, presence_log, judges, scores, mail_sends'
+  + (config.modules?.mentorNotes ? ', mentor_notes' : '')
+  + (config.modules?.coach ? ', coach_reviews' : ''))

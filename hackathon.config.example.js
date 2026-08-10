@@ -78,6 +78,46 @@ export default {
     { id: 'certificate', label: 'Certificate', day: 2, group: 'swag',  prerequisite: 'checkin' },
   ],
 
+  // Optional modules. Each creates its own tables only when switched on, so an
+  // event that wants none of them does not carry the schema.
+  modules: {
+    milestones:  true,   // a checklist committed into each team's repository
+    mentorNotes: true,   // notes and recommendations from mentors
+    coach:       false,  // automated feedback on proposals before a human reads
+  },
+
+  // Only used when modules.milestones is on. Each item needs a `recovery` line:
+  // what to CUT when you arrive at this checkpoint and are not there. That is
+  // the useful half — a milestone that only says what should be true is
+  // decoration; one that says what to abandon is a decision already made at 3 AM
+  // when you cannot make it.
+  milestones: [
+    { id: 'pre', title: 'Before the day', items: [
+      { id: 'repo',     text: 'Every member can push to the repository',
+        recovery: 'A 404 means an invitation is waiting. Open <repo>/invitations while signed in as the invited account — the repo is private, so GitHub hides it rather than saying you lack access.' },
+      { id: 'user',     text: 'One conversation with a real user, written down in the repo',
+        recovery: 'If you have not spoken to anyone, do it today. One phone call. Impact is the heaviest thing scored and this is the last day it is possible.' },
+      { id: 'scaffold', text: 'Scaffolding runs on every laptop, not just one',
+        recovery: 'Drop to the simplest stack somebody on the team already knows. The morning of is the worst possible time to learn a framework.' },
+    ] },
+    { id: 'day', title: 'On the day', items: [
+      { id: 'core',   text: 'The core path works end to end on one happy input',
+        recovery: 'Stop adding anything and delete the half-built second feature. One working path beats three broken ones.' },
+      { id: 'pushed', text: 'Everything is pushed — nobody\'s work exists only on a laptop',
+        recovery: 'Push now, broken or not. A laptop that dies with the only copy has ended somebody\'s weekend before.' },
+      { id: 'unsure', text: 'You can say in one sentence what it does when it is not sure',
+        recovery: 'A confident wrong answer is worse than no answer in almost every project. Decide the "I do not know" path.' },
+    ] },
+    { id: 'end', title: 'Before the deadline', items: [
+      { id: 'freeze',   text: 'Feature freeze — only fixes, polish and the demo',
+        recovery: 'There is no recovery for this one. Start something new now and you will be debugging it when you should be demoing.' },
+      { id: 'rehearse', text: 'Demo run twice, once by someone who did not build that part',
+        recovery: 'They will click the wrong thing, which is exactly what a judge will do.' },
+      { id: 'readme',   text: 'README says what it does, what it cannot do, and how to run it',
+        recovery: 'Naming your own limits reads as judgement, not weakness. And a missing run command is how a working project demos badly.' },
+    ] },
+  ],
+
   mail: {
     from: 'Build for Good <hello@example.org>',
     replyTo: 'hello@example.org',
