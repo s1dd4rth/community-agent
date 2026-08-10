@@ -39,6 +39,14 @@ Four screens, no build step between them:
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
 
+### Two minutes on what it is
+
+[**docs/video/buildathon-agent.mp4**](docs/video/buildathon-agent.mp4) — 2:05,
+1080p, captions burned in and no audio, so a voice track can be laid over it
+without re-cutting. `docs/video/script.md` is the narration;
+`node docs/video/build.mjs` rebuilds the film from the current screens, so the
+product shots in it cannot drift from the software.
+
 ### `/ops` — the floor
 
 Collected *of eligible*, in words, with the percentage the smallest thing in the

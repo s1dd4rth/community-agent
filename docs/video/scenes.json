@@ -1,0 +1,86 @@
+{
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "total": 125.8,
+  "scenes": [
+    {
+      "id": "title",
+      "start": 0,
+      "secs": 4,
+      "caption": ""
+    },
+    {
+      "id": "problem",
+      "start": 3.4,
+      "secs": 11,
+      "caption": "Registration is the easy half. The hard half is the weekend."
+    },
+    {
+      "id": "what",
+      "start": 13.8,
+      "secs": 10,
+      "caption": "That half, as software — with an agent alongside you."
+    },
+    {
+      "id": "scanner",
+      "start": 23.2,
+      "secs": 12,
+      "caption": "One page on a phone. Works offline. Nothing scans before check-in."
+    },
+    {
+      "id": "ops",
+      "start": 34.6,
+      "secs": 13,
+      "caption": "How much is left — against the people actually entitled to it."
+    },
+    {
+      "id": "judging",
+      "start": 47,
+      "secs": 11,
+      "caption": "Normalised per judge. Distinct winners. Capacity checked in advance."
+    },
+    {
+      "id": "after",
+      "start": 57.4,
+      "secs": 11,
+      "caption": "The response rate is the headline, not a footnote."
+    },
+    {
+      "id": "agent",
+      "start": 67.8,
+      "secs": 14,
+      "caption": "Report only what you observed. Not what you attempted."
+    },
+    {
+      "id": "guardrails",
+      "start": 81.2,
+      "secs": 10,
+      "caption": "Reads freely. Asks first before it touches a person."
+    },
+    {
+      "id": "proof",
+      "start": 90.6,
+      "secs": 13,
+      "caption": "Built by running an event, not by imagining one."
+    },
+    {
+      "id": "honest",
+      "start": 103,
+      "secs": 10,
+      "caption": "The designs are proven. This implementation has run zero events."
+    },
+    {
+      "id": "start",
+      "start": 112.4,
+      "secs": 9,
+      "caption": "Two files and a Postgres URL."
+    },
+    {
+      "id": "close",
+      "start": 120.8,
+      "secs": 5,
+      "caption": ""
+    }
+  ]
+}

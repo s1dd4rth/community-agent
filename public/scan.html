@@ -119,7 +119,9 @@ async function start(t){
   if(!r.ok){ $('err').textContent='That code was not accepted. Check with an organiser.'; return }
   cfg=await r.json(); token=t; localStorage.setItem(KEY,t)
   $('signin').hidden=true; $('main').hidden=false
-  $('who').textContent=cfg.station+' · '+cfg.event
+  // Join only what is present: a header reading 'Lunch counter 2 · undefined'
+  // tells a volunteer nothing and looks broken.
+  $('who').textContent=[cfg.station,cfg.event].filter(Boolean).join(' · ')
   $('kinds').innerHTML=cfg.kinds.map(k=>
     `<button class="kind" data-k="${k.id}" aria-pressed="${k.id===kind}">${k.label}</button>`).join('')
   $('kinds').onclick=e=>{const b=e.target.closest('.kind'); if(!b)return

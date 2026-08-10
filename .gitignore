@@ -1,3 +1,4 @@
 node_modules/
 .env
 hackathon.config.js
+docs/video/.build/
