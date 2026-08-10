@@ -20,8 +20,17 @@ npm install
 cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
 cp hackathon.config.example.js hackathon.config.js
 npm run setup                              # creates the tables
-npm start                                  # scanner at localhost:3000/scan
+npm start
 ```
+
+Four screens, no build step between them:
+
+| | |
+|---|---|
+| `/scan` | the scanner — a volunteer opens this on their phone |
+| `/ops` | the floor: who is in, what is collected, what is going wrong |
+| `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
+| `/feedback/summary` | what the answers say |
 
 Mint a desk token, open the scanner on a phone, paste it in:
 
@@ -160,12 +169,16 @@ it.
 Nothing on the form is required, and one bad field does not throw away the good
 answers: validation drops what it cannot use and keeps the rest.
 
-`summary()` reports the **response rate alongside every average**, and the
-distribution alongside every mean. An average over eleven per cent of the room
-is an anecdote wearing a number's clothes, and post-event feedback is exactly
-where that gets quoted in a report for a year. A 3.0 made of 1s and 5s is a
+`/feedback/summary` reports the **response rate alongside every average**, and
+the distribution alongside every mean. Under thirty responses it hides the
+averages outright rather than greying them — a number on a screen gets read out
+in a meeting whatever colour it is, and post-event feedback is exactly where a
+thin average gets quoted in a report for a year. A 3.0 made of 1s and 5s is a
 different event from a 3.0 made of 3s, and only one of them has a problem to
 find.
+
+The denominator is invitations that actually went out, read from the send
+ledger — not everyone who attended, and not everyone who registered.
 
 ## Deploying
 
@@ -173,7 +186,7 @@ find.
 function via `api/index.js` — one function for every route, because the Hobby
 plan allows twelve and a file per endpoint hits that ceiling immediately.
 
-## Two rules the code enforces
+## Three rules the code enforces
 
 **Every send path defaults to a dry run.** `--send` is always explicit. This is
 not politeness; the system this came from once told fifty-two teams they had
@@ -183,12 +196,80 @@ written no code, and some of them had.
 unique index guarantees it goes exactly once, however many times the script
 runs. Its predecessor solved this six separate times as six database columns.
 
+**A send counts only when the provider confirms it.** No message id, no ledger
+row, and the address comes back in `failed` for the next run. This matters more
+than a correct count: a row in the ledger is a promise never to send that
+message again, so recording a failure as a success means the person never
+receives it — silently, permanently, and with the run reporting success. Its
+predecessor printed "9 sent" from a template that never inspected a result,
+while all nine had failed.
+
+### Rate limits, and why there are two kinds
+
+A 429 means one of two things and they need opposite responses. A **burst**
+limit is "too many this second": it clears in seconds and backing off is right.
+A **quota** is "too many today": it clears in hours, retrying cannot help, and
+on some providers every attempt while you are over the line pushes the window
+further out — 08:57, then 09:24, then later still.
+
+`lib/mail/limits.js` reads the retry time from a header or out of the response
+body (some providers put it nowhere else), decides which kind it is, and a quota
+**stops the run** and reports when it lifts plus who was never attempted. An
+unexplained 429 is assumed to be a burst, deliberately: a burst mistaken for a
+quota costs a pause, a quota mistaken for a burst costs the day.
+
 ## Configuration
 
-`hackathon.config.js` is the event: tracks, rubric and weights, awards, scan
-kinds, and mail. Validation runs at startup and reports every problem at once —
-weights that do not sum to 1, a scan prerequisite naming a kind that does not
-exist, an end date before the start.
+Two files, and they answer different questions.
+
+### `hackathon.config.js` — what your event *is*
+
+Tracks, rubric and weights, awards, scan kinds, modules, mail. Copy
+`hackathon.config.example.js` and read it top to bottom: it is annotated, and
+every field in it exists because changing that thing used to mean editing code.
+
+Validation runs at startup and reports **every** problem at once, rather than
+one per run — weights that do not sum to 1, a scan `prerequisite` naming a kind
+that does not exist, an end date before the start. Fixing six mistakes should
+cost one restart, not six.
+
+### `.env` — the three secrets, and the trap in the middle one
+
+```
+DATABASE_URL=postgres://…
+ADMIN_TOKEN=…      # full access. One value, in the environment.
+BADGE_SECRET=…     # signs badges and feedback links
+```
+
+**`BADGE_SECRET` must not be your `ADMIN_TOKEN`.** Badges are printed once and
+live for the whole event. If the signing key is the admin credential, rotating
+that credential mid-event invalidates every printed badge — at a desk, with a
+queue. The platform refuses an unset secret rather than falling back to
+anything.
+
+**Every process that signs must hold the same `BADGE_SECRET` as the server that
+verifies.** This is the one that actually bites, because nothing looks wrong: a
+script run on a laptop with a *different* secret signs happily, produces
+perfectly well-formed signatures, and every link it sends is rejected. It
+happened — 256 people received a dead link, and it surfaced when one of them
+said so.
+
+So bulk signing is only offered in a checked form:
+
+```js
+import { linksFor } from './lib/feedback.js'
+import { badgeUrlsFor } from './lib/links.js'
+
+// Both ask the running server whether it agrees with this process, and return
+// NOTHING if it does not. The mistake costs one error message instead of an
+// apology to everybody.
+const links  = await linksFor(site, codes)
+const badges = await badgeUrlsFor(site, codes)
+```
+
+The server publishes a fingerprint of its key at `/api/signing-key` — an HMAC of
+a fixed string, so it identifies the key without revealing it. Unauthenticated
+on purpose: a check that needs a credential is a check nobody runs.
 
 ## Roadmap
 
@@ -199,7 +280,8 @@ exist, an end date before the start.
 - **5 — extras** · milestones, mentor notes, AI coach ✓
 - **6 — the surface** · HTTP layer, scanner UI ✓
 - **7 — after** · thank-you mail and feedback ✓
-- **next** · an ops screen, and running it for real
+- **8 — the screens** · ops, feedback form, feedback summary ✓
+- **next** · running it for real
 
 ## Licence
 
