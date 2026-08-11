@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RateLimited, retryAt, classify } from '../lib/mail/limits.js'
+import { RateLimited, retryAt, classify } from '../lib/limits.js'
 import * as resend from '../lib/mail/providers/resend.js'
 
 const NOW = Date.UTC(2026, 7, 10, 8, 47, 0)

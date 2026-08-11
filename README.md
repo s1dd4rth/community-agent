@@ -220,6 +220,53 @@ a batching window. Build only that half and teams sit unreviewed with nothing
 telling them — thirty-nine were stranded that way. `health()` exists because a
 failing scheduled job is silent by default; ask it rather than trusting a cron.
 
+### Which model reviews
+
+`coachOne(row, ask)` takes the model as an argument, so the platform does not
+care which one you use — or whether you use one at all. Pick it in config:
+
+```js
+modules: { coach: true },
+coach: { provider: 'gemini', model: 'gemini-3.6-flash' },
+```
+
+| Provider | What it needs | When |
+|---|---|---|
+| `echo` | nothing | The default. Prints the prompt, returns **no verdict**. |
+| `gemini` | `GEMINI_API_KEY` | One HTTPS call, no dependency. **Start here.** |
+| `adk` | `npm install @google/adk` | Google's Agent Development Kit. |
+
+**Run one sweep on `echo` first and read what you were about to ask.** It cannot
+reach a model or a participant, and its feedback says in its own text that it
+must not be sent — because a placeholder that looked like a review would
+eventually be mailed to somebody.
+
+**`gemini` is the one to use** unless you have a reason not to. A review is one
+stateless call: a prompt in, a JSON object out, no tools and no memory. That is
+a POST, and it keeps the one-dependency promise intact.
+
+**`adk` earns its weight only when the coach needs to *check* something rather
+than only read it.** Give it a tool that fetches the team's repository and it
+can say "you describe a trained model, and there is no training code in the
+repo" — the most useful sentence a reviewer can write, and one no amount of
+prompting gets from the proposal text alone. That is a real agent loop and ADK
+is the way into it. Short of that it is the same review with more moving parts.
+It is an *optional peer* dependency, so it is never installed unless you ask —
+`optionalDependencies` would have put 4.6 MB into every clone.
+
+Two things the provider layer refuses, both because they reach a person:
+
+- **A verdict outside `strong | needs_work` is an error, not a value.** Case is
+  normalised, the set is not negotiable. A model answering `approved` would
+  otherwise be stored raw, and a mail template branching on it would match
+  neither arm and send that team nothing at all.
+- **A verdict with empty feedback is an error.** `needs_work` with nothing to
+  act on is the message that made forty teams feel ignored.
+
+Pin the model. A floating alias like `-latest` can change mid-round, and then
+two teams were held to standards that were not the same — invisible from the
+outside, because both reviews look equally confident.
+
 ## The scanner
 
 One HTML file, no build step, no dependencies — because a scanner that needs a
@@ -299,11 +346,15 @@ A **quota** is "too many today": it clears in hours, retrying cannot help, and
 on some providers every attempt while you are over the line pushes the window
 further out — 08:57, then 09:24, then later still.
 
-`lib/mail/limits.js` reads the retry time from a header or out of the response
-body (some providers put it nowhere else), decides which kind it is, and a quota
+`lib/limits.js` reads the retry time from a header or out of the response body
+(some providers put it nowhere else), decides which kind it is, and a quota
 **stops the run** and reports when it lifts plus who was never attempted. An
 unexplained 429 is assumed to be a burst, deliberately: a burst mistaken for a
 quota costs a pause, a quota mistaken for a burst costs the day.
+
+It is shared, not mail's. A model provider rate-limits on the same two axes, so
+the coach uses it too — a proposal sweep that retries through a daily cap fails
+exactly the way a mail run does, quietly and for hours.
 
 ## Configuration
 
@@ -326,6 +377,7 @@ cost one restart, not six.
 DATABASE_URL=postgres://…
 ADMIN_TOKEN=…      # full access. One value, in the environment.
 BADGE_SECRET=…     # signs badges and feedback links
+GEMINI_API_KEY=…   # only for coach.provider = "gemini". Omit and the coach is echo.
 ```
 
 **`BADGE_SECRET` must not be your `ADMIN_TOKEN`.** Badges are printed once and

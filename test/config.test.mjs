@@ -36,3 +36,33 @@ test('names every problem at once, not just the first', () => {
   try { validate(c); assert.fail('should have thrown') }
   catch (e) { assert.match(e.message, /event\.name/); assert.match(e.message, /mail\.provider/) }
 })
+
+// ── the coach ────────────────────────────────────────────────────────────────
+
+test('a config with no coach block is fine while the module is off', () => {
+  assert.ok(validate(base()))
+})
+
+test('switching the coach on without saying what reviews is refused', () => {
+  // Otherwise it is a silent no-op: the sweep runs, every team is "reviewed"
+  // against the echo placeholder, and nothing says no model was ever called.
+  const c = base(); c.modules = { coach: true }
+  assert.throws(() => validate(c), /coach: expected a \{ provider \} block/)
+})
+
+test('rejects a coach provider that does not exist, and lists the ones that do', () => {
+  const c = base(); c.coach = { provider: 'gpt' }
+  assert.throws(() => validate(c), /coach\.provider: expected one of echo \| gemini \| adk/)
+})
+
+test('accepts each real coach provider', () => {
+  for (const provider of ['echo', 'gemini', 'adk']) {
+    const c = base(); c.coach = { provider }
+    assert.ok(validate(c), provider)
+  }
+})
+
+test('rejects a non-string model rather than sending it to the API', () => {
+  const c = base(); c.coach = { provider: 'gemini', model: 3.6 }
+  assert.throws(() => validate(c), /coach\.model/)
+})

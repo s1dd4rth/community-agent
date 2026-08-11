@@ -43,6 +43,14 @@
   "optionalDependencies": {
     "nodemailer": "^6.9.0"
   },
+  "peerDependencies": {
+    "@google/adk": "^1.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@google/adk": {
+      "optional": true
+    }
+  },
   "author": "Siddarth Kengadaran",
   "repository": {
     "type": "git",

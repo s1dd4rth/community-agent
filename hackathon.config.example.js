@@ -125,4 +125,21 @@ export default {
     // default until you are certain.
     provider: 'console',
   },
+
+  // Only read when modules.coach is on. What reviews a proposal before a human
+  // does; the review is sent to the team, so treat this as a mail path.
+  //
+  //   echo    prints the prompt and returns no verdict. Cannot reach a model.
+  //           Run one sweep on this and READ what you were about to ask.
+  //   gemini  one HTTPS call, no dependency. Needs GEMINI_API_KEY.
+  //   adk     Google's Agent Development Kit. Needs `npm install @google/adk`.
+  //           Worth it only if you give the coach tools — otherwise it is the
+  //           same review as gemini with more moving parts.
+  //
+  // `model` is pinned on purpose. A floating alias can change mid-round, and
+  // then two teams were held to standards that were not the same.
+  coach: {
+    provider: 'echo',
+    model: 'gemini-3.6-flash',
+  },
 }

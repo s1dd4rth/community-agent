@@ -90,6 +90,30 @@ a sample, say the sample size in the same sentence.
 - **Never mail a person their own low scores unprompted.** Feedback to a team is
   a human decision about a human being, not a data export.
 
+## The coach writes to participants, so treat it as a mail path
+
+A coach review is stored and later sent to the team word for word. Everything
+above about sending applies to switching it on.
+
+- **Read the prompt before it reaches a cohort.** `coach.provider = 'echo'`
+  prints the assembled question and returns no verdict; one sweep on echo shows
+  you exactly what forty teams are about to be asked, and cannot reach a model
+  or a person. `printable(input)` from `lib/coach/prompt.js` does the same for a
+  single team.
+- **An echo review is not a review.** It has no verdict and its text says it must
+  not be sent. If you find one in the reviews table, the model was never called
+  — say so rather than reporting the sweep as done.
+- **Never widen the rubric.** The coach judges against the configured rubric and
+  nothing else. Adding a criterion of your own — most often "there is not enough
+  AI in this" — sends teams to rebuild something that was never being scored.
+- **Never put a number in what a team reads.** Not a score, not a rank, not a
+  weight. Give the substance of the judgement and let the rubric stay internal;
+  a number turns the conversation into an argument about arithmetic instead of
+  about the idea.
+- **A failed review is not a verdict.** `sweep` reports `failed` and leaves that
+  team due, which is correct. Report the number that actually came back, and the
+  number still waiting.
+
 ## Useful entry points
 
 | Task | Call |

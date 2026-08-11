@@ -89,7 +89,7 @@ test('an empty note with no points is refused with a usable message', async () =
 })
 
 // ── coach ──────────────────────────────────────────────────────────────────
-const coach = await import('../lib/coach.js')
+const coach = await import('../lib/coach/index.js')
 
 test('only substantive changes re-open a review', () => {
   const a = { problem: 'p', solution: 's', notes: 'x' }
