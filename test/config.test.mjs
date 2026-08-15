@@ -66,3 +66,62 @@ test('rejects a non-string model rather than sending it to the API', () => {
   const c = base(); c.coach = { provider: 'gemini', model: 3.6 }
   assert.throws(() => validate(c), /coach\.model/)
 })
+
+// ── config from the environment ──────────────────────────────────────────────
+// Added after the first deploy 500'd on every route: the config file is
+// gitignored, and pointing at the committed example did not help either because
+// a dynamically-imported path is invisible to the bundler's file tracing.
+
+import { loadConfig, _resetForTests } from '../lib/config.js'
+
+const validJson = () => JSON.stringify(base())
+
+test('HACKATHON_CONFIG_JSON is used when set, with no file present', async () => {
+  _resetForTests()
+  process.env.HACKATHON_CONFIG_JSON = validJson()
+  process.env.HACKATHON_CONFIG = 'no/such/file/anywhere.js'
+  try {
+    const c = await loadConfig()
+    assert.equal(c.event.name, 'E')
+  } finally {
+    delete process.env.HACKATHON_CONFIG_JSON
+    delete process.env.HACKATHON_CONFIG
+    _resetForTests()
+  }
+})
+
+test('an invalid config in the environment is rejected, not half-applied', async () => {
+  _resetForTests()
+  const bad = base(); delete bad.event.name
+  process.env.HACKATHON_CONFIG_JSON = JSON.stringify(bad)
+  try {
+    await assert.rejects(() => loadConfig(), /event\.name/)
+  } finally {
+    delete process.env.HACKATHON_CONFIG_JSON
+    _resetForTests()
+  }
+})
+
+test('malformed JSON names the variable rather than failing obscurely', async () => {
+  _resetForTests()
+  process.env.HACKATHON_CONFIG_JSON = '{ "event": '
+  try {
+    await assert.rejects(() => loadConfig(), /HACKATHON_CONFIG_JSON is not valid JSON/)
+  } finally {
+    delete process.env.HACKATHON_CONFIG_JSON
+    _resetForTests()
+  }
+})
+
+test('the file path still works when the environment is empty', async () => {
+  _resetForTests()
+  delete process.env.HACKATHON_CONFIG_JSON
+  process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+  try {
+    const c = await loadConfig()
+    assert.ok(c.event.name, 'the example config still loads from disk')
+  } finally {
+    delete process.env.HACKATHON_CONFIG
+    _resetForTests()
+  }
+})
