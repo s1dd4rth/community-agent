@@ -41,7 +41,8 @@
     "@neondatabase/serverless": "^0.10.4"
   },
   "optionalDependencies": {
-    "nodemailer": "^6.9.0"
+    "nodemailer": "^6.9.0",
+    "@electric-sql/pglite": "^0.5.5"
   },
   "peerDependencies": {
     "@google/adk": "^1.6.0"
@@ -59,8 +60,5 @@
   "bugs": {
     "url": "https://github.com/s1dd4rth/buildathon-agent/issues"
   },
-  "homepage": "https://github.com/s1dd4rth/buildathon-agent#readme",
-  "devDependencies": {
-    "@electric-sql/pglite": "^0.5.5"
-  }
+  "homepage": "https://github.com/s1dd4rth/buildathon-agent#readme"
 }

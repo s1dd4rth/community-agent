@@ -17,6 +17,23 @@ in a queue rather than a set of good intentions.
 **Status: designs proven, implementation new.** That distinction is the whole
 of the honest claim, and it is set out in [Provenance](#provenance) below.
 
+## See it first
+
+```bash
+npm install
+DEMO_MODE=1 ADMIN_TOKEN=demo npm start
+```
+
+A whole event, seeded at start-up: teams, people, badge scans, part-finished
+judging. No database, no configuration, nothing to clean up afterwards — the
+Postgres is compiled to WebAssembly and runs inside the process, so it resets
+every time you stop it. Open `/` for the tour; it prints the station tokens and
+judge code it minted, because a demo that describes a credential which does not
+work is worse than no demo.
+
+It runs the real schema and the real queries. A hand-written fake would have
+been smaller and would have drifted from the product inside a month.
+
 ## Quick start
 
 ```bash
@@ -26,6 +43,13 @@ cp hackathon.config.example.js hackathon.config.js
 npm run setup                              # creates the tables
 npm start
 ```
+
+**On a serverless host, set `HACKATHON_CONFIG_JSON` instead of copying the
+config file.** A file sitting next to the code is not guaranteed to be deployed
+with it: `hackathon.config.js` is gitignored, and the config is loaded through a
+dynamic import, which the bundler's file tracing cannot see. Both of those are
+invisible until the first deploy 500s on every route, which is exactly how they
+were found.
 
 `npm test` needs none of that — it runs against the example config with no
 database.
