@@ -43,9 +43,15 @@ logic exists; there is no way to register. The gap is the HTTP surface and the
 interface, not the engine.
 
 And the UI code is portable. `src/` holds **no participant data**: the only real
-address in it is `gdgcbe@gmail.com`, and the rest are `example.com`
-placeholders. The clean-room constraint that keeps the t4g repository private
-applies to the database, the snapshots and the scripts — not to the pages.
+address in it is the organiser's own contact, and every other one is an
+`example.com` placeholder. The clean-room constraint that keeps the t4g
+repository private applies to the database, the snapshots and the scripts — not
+to the pages.
+
+(That sentence originally quoted the address literally, and CI rejected the
+commit for it. The check is right: this repository is published, and an address
+in prose is still an address. It is also a fair demonstration of the rule the
+whole plan rests on — the pages are portable, the data is not.)
 
 That changes the shape of this work from "rebuild 32 pages" to "copy 32 pages
 and rewire them", which is a different order of effort.
