@@ -47,8 +47,11 @@ address in it is `gdgcbe@gmail.com`, and the rest are `example.com`
 placeholders. The clean-room constraint that keeps the t4g repository private
 applies to the database, the snapshots and the scripts — not to the pages.
 
-That changes the shape of this work from "rebuild 32 pages" to "move 32 pages
+That changes the shape of this work from "rebuild 32 pages" to "copy 32 pages
 and rewire them", which is a different order of effort.
+
+Copying, not sharing: t4g is frozen and the two repositories are allowed to
+diverge from the moment a page lands here. See the decision below.
 
 ## Target
 
@@ -208,12 +211,34 @@ is finished, it serves a `/recognition` page people may still be opening, and th
 upgrade buys it nothing today. The value is the platform adopting 0.4.3 from the
 start, where there is no existing code to break.
 
+### Only the platform changes. t4g is frozen.
+
+Decided. `t4g` is the record of what happened on 8–9 August 2026 and stops
+there. It is not refactored to sit on top of the platform, not upgraded to
+0.4.3, and not kept in step as the platform moves.
+
+What that means in practice:
+
+- **Pages are copied out of t4g, not shared with it.** There is no common
+  package and no sync job. Once a page lands in the platform, the t4g copy is
+  historical and the two are allowed to diverge.
+- **t4g gets fixes only if the live site breaks.** It still serves
+  `/recognition` and the certificate desk. Nothing else.
+- **The platform is the only thing published.** One repository to review, one
+  README to keep true, one set of claims to defend.
+
+The alternative — making t4g a thin configuration of the platform — would be
+tidier and is the wrong trade. It couples a finished, working site to a
+platform in the middle of changing its entire interface layer, and buys nothing
+for an event that has already happened.
+
+The direction of copying matters and only runs one way: **out of t4g, into the
+platform.** Anything improved during the port stays in the platform. t4g is not
+updated to match.
+
 ## Still open
 
-1. **What happens to t4g.** Two repositories with the same interface will
-   diverge. Either t4g becomes a thin configuration of the platform, or it is
-   frozen as the 2026 record.
-2. **Demo mode after the SPA lands.** PGlite behind the API still works; the
+1. **Demo mode after the SPA lands.** PGlite behind the API still works; the
    landing page at `/` has to negotiate with the client router.
 
 ## What this does not change
