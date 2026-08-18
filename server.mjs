@@ -12,6 +12,24 @@ import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'
 
 const config = await loadConfig()
+
+// Demo mode boots HERE, before the first request, and not lazily inside the
+// demo routes where it started out.
+//
+// Lazily was wrong in a way that hid itself: `startDemo()` installs the
+// in-memory database, and only `/`, `/demo` and `/api/demo/state` called it. So
+// the demo worked perfectly if you opened the landing page first and 500'd with
+// "DATABASE_URL is not set" if you called any other endpoint before it. Every
+// hand-check happened to visit `/` first, so it looked fine for a week. Adding
+// the phase-1 routes is what surfaced it.
+if (process.env.DEMO_MODE) {
+  const { startDemo } = await import('./lib/demo.js')
+  const { credentials } = await startDemo()
+  console.log('  demo mode — an invented event, resets when this process stops')
+  console.log(`  station   ${credentials.station.token}`)
+  console.log(`  judge     ${credentials.judge.code}`)
+}
+
 const port = Number(process.env.PORT) || 3000
 
 if (!process.env.ADMIN_TOKEN) {
