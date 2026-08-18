@@ -1,0 +1,224 @@
+# Migration: build the platform the way t4g is built
+
+**Status:** plan, nothing implemented
+**Written:** 18 August 2026
+
+## Why this reverses an existing decision
+
+`buildathon-agent` ships four hand-written HTML pages with no build step and one
+runtime dependency. The stated reason is that a scanner has to start on
+collapsing venue wifi.
+
+The event disproves it. **t4g's scanner is React**, and it took 1,877 scans
+across 14 stations over two days. In the participant survey **check-in scored
+4.69, the highest of any category**, with Wi-Fi second at 4.34. The thing the
+rebuild was protecting against is the thing that went best, and the platform
+paid for that protection by losing 32 pages of working, tested interface.
+
+The offline behaviour was never a consequence of hand-written HTML either.
+`src/pages/Scan.jsx` carries a real queue — `scanQueue.js`, `navigator.onLine`,
+localStorage-backed pending scans — and its own comment calls itself "the one
+screen that must work offline". It was built deliberately, in React, and it
+held.
+
+So the plan is to stop maintaining a second, weaker interface and bring the
+proven one across.
+
+## What actually exists, which is not what the README implies
+
+The surprise on inspecting both repositories:
+
+| | `buildathon-agent` | `t4g` |
+|---|---|---|
+| Core logic modules | **20** (6,504 lines) | — |
+| HTTP endpoints | 10 API + 5 pages | 16 called by the UI |
+| Interface | 4 HTML files | **32 pages**, 12 components |
+| Tests | 13 files, 130 tests | — |
+| Runtime dependencies | 1 | 8 |
+
+**The platform's core is largely complete and mostly unreachable.** There are
+twenty library modules — registrations, proposals, teams, badges, milestones,
+repos, mentors, review, codes, links — and only six route files. Registration
+logic exists; there is no way to register. The gap is the HTTP surface and the
+interface, not the engine.
+
+And the UI code is portable. `src/` holds **no participant data**: the only real
+address in it is `gdgcbe@gmail.com`, and the rest are `example.com`
+placeholders. The clean-room constraint that keeps the t4g repository private
+applies to the database, the snapshots and the scripts — not to the pages.
+
+That changes the shape of this work from "rebuild 32 pages" to "move 32 pages
+and rewire them", which is a different order of effort.
+
+## Target
+
+One repository, three surfaces, one deployment:
+
+- **Participant site** — React + Vite + Astryx. Home, register, tracks,
+  timeline, find-a-team, submit-proposal, team-status, FAQ, feedback,
+  recognition. 18 pages, read on a phone, over a normal connection.
+- **Operational screens** — the same React app. Scanner, ops, judge, print,
+  badges, certificates. 14 pages, used by staff on known devices.
+- **API** — the existing `lib/http` router behind a single function. This part
+  stays exactly as it is and is the better design: t4g spends 12 of Vercel's 12
+  Hobby functions on separate files; the platform spends one.
+
+Astryx is the reason the interface half is tractable at all. It is MIT, 170+
+React components, and its CLI serves agent-ready docs over MCP — which is the
+capability that makes scaffolding pages fast rather than merely possible. Pin
+`0.4.3`; see the decision below for what that costs and what it needs.
+
+## What the README stops being able to claim
+
+These are load-bearing sentences in the README, the DevRel report and the blog
+post. They have to change deliberately rather than quietly.
+
+| Claim today | After |
+|---|---|
+| One runtime dependency | Around eight: React, ReactDOM, react-router, three Astryx packages, Neon |
+| No build step | Vite build |
+| Scanner starts instantly on venue wifi | ~365 KB first load, cached after |
+
+The 365 KB is react-vendor 211, jsQR 128, the route itself 14, plus a 140 KB
+stylesheet. A station is configured once per desk per morning, so this is a
+one-time cost on a device that then holds it all day. The honest framing is
+that it was measured at a real event rather than assumed away.
+
+**Worth doing regardless:** the stylesheet is larger than the scanner, and jsQR
+does not need to block first paint. Trimming that is a smaller job than
+maintaining a parallel HTML interface forever.
+
+## Phases
+
+Each phase leaves the repository working and shippable. No phase depends on a
+later one.
+
+### 1 · Expose what already exists (no UI)
+
+Add routes for the library modules that have none: `register`, `proposal`,
+`team-status`, `consent`, `invite`, `reconfirm`, `badge`, `board`, and the admin
+reads behind `requireAdmin`. Follow the existing pattern in
+`lib/http/routes/*.js`; the logic is already written and tested.
+
+*Done when:* every module is reachable over HTTP and the demo seeds exercise it.
+*Risk:* low. This is wiring, and the tests exist.
+
+### 2 · Bring in the build
+
+Vite, React 19, react-router, Astryx. `public/` becomes the SPA build output;
+the router keeps `/api/*` and stops serving pages. `server.mjs` serves the built
+assets for self-hosting.
+
+*Done when:* an empty shell renders, `/api/*` is untouched, and `npm test` is
+still green without a browser.
+*Risk:* medium. The demo mode currently registers `/` and must yield it to the
+SPA. Note the trap already recorded in `pages.js`: ES imports are hoisted, so
+route registration order is decided at import time, not by where the `if` sits.
+
+### 3 · Move the operational screens
+
+Scanner first, because it is the one with real evidence behind it and the one
+whose regression would be most expensive. Then ops, judge, print, badges,
+certificates. Rewire each page's `fetch` calls to the platform's endpoints.
+
+*Done when:* a scan recorded through the React scanner appears in the demo's
+ops screen, offline queue included.
+*Risk:* medium. `scanQueue.js` moves across unchanged — it is the asset here,
+not the thing to improve.
+
+### 4 · Move the participant site
+
+The remaining 18 pages. This is the largest phase and the one that closes the
+actual gap: today an adopter gets the operational half and has to build every
+screen a participant ever touches.
+
+The nine files in `src/data/` are event-specific content — tracks, agenda, FAQ,
+conduct, timeline, workshop, team rules, past events. They become configuration,
+which is what `hackathon.config.js` is for.
+
+*Done when:* someone can register, form a team, submit a proposal and read their
+status, against demo mode, without touching the database.
+*Risk:* medium, and mostly content rather than code.
+
+### 5 · Make the claims true again
+
+Rewrite the README's opening, the provenance section, and the deployment notes.
+Re-record the numbers. Decide what the blog post and the DevRel report should
+say, since both quote the old ones.
+
+## What must survive the move
+
+Not negotiable, and each one cost something to learn:
+
+- **The offline queue**, exactly as `scanQueue.js` implements it.
+- **Refusal messages that never tell a volunteer to turn anyone away.** A person
+  at a counter cannot adjudicate whether somebody was wrongly withdrawn.
+- **Denominators per scan kind.** Meals divided by everyone who ever registered
+  is how a finished dinner service reads as 41%.
+- **Three separate credential kinds.** Volunteers hold station tokens on their
+  own phones for two days.
+- **A send is recorded only when the provider confirms it.**
+- **Signed links verified against the server before any are sent.**
+
+## Decisions taken
+
+### The plain-HTML scanner goes — in phase 3, not before
+
+Decided. Keeping both means maintaining two scanners forever and the second one
+rots.
+
+**It cannot be deleted yet.** `buildathon-agent` has no `src/`, no React and no
+replacement: `public/scan.html` is the only scanner it has, and `pages.js` reads
+it at module load, so removing it today would throw at import and 500 every
+route — the exact failure the config bug just produced. It goes when the React
+scanner lands and a scan recorded through it appears in the demo's ops screen.
+
+The other three HTML files (`ops`, `feedback`, `feedback-admin`) follow the same
+rule: each is deleted by the phase that replaces it, never ahead of it.
+
+### Astryx 0.4.3 is the target, and it has been tried
+
+Decided, and verified rather than assumed. The upgrade was run against t4g on a
+throwaway branch on 18 August: **it builds, and Recognition, Tracks, Register
+and Timeline all render with no console errors or warnings.** 21 components
+across 34 files came through three minor boundaries with **no source changes at
+all** — only `package.json` and the lockfile moved.
+
+Two things it needs, neither obvious:
+
+- **`@stylexjs/stylex` must go to `^0.19.0`.** `core@0.4.3` peer-requires it and
+  the install fails outright on 0.18.3.
+- **The lockfile has to be regenerated.** `theme-neutral@0.1.4` peer-pins
+  `core@0.1.4`, so the four packages only move together. Incremental installs
+  deadlock; delete `package-lock.json` and install once.
+
+And a cost to carry into the size budget: **the astryx chunk grows 166 KB →
+302 KB, up 82%**, with the stylesheet 140 → 156 KB. That lands on every route
+including the scanner, in the opposite direction from the trimming this plan
+asks for. It is one cached download per device per day, and it is the number to
+watch.
+
+The version moves fast: 0.1.4 shipped 7 July, 0.4.3 on 16 August. Pin exactly
+rather than with a caret, and upgrade deliberately.
+
+### t4g stays on 0.1.4
+
+The upgrade was **not** applied to t4g and the branch was deleted. The event site
+is finished, it serves a `/recognition` page people may still be opening, and the
+upgrade buys it nothing today. The value is the platform adopting 0.4.3 from the
+start, where there is no existing code to break.
+
+## Still open
+
+1. **What happens to t4g.** Two repositories with the same interface will
+   diverge. Either t4g becomes a thin configuration of the platform, or it is
+   frozen as the 2026 record.
+2. **Demo mode after the SPA lands.** PGlite behind the API still works; the
+   landing page at `/` has to negotiate with the client router.
+
+## What this does not change
+
+The honest claim survives intact and should stay in the README: the designs are
+proven at a 1,031-registration event, and this implementation has still run
+none. Moving proven interface code across raises the odds; it does not make the
+platform battle-tested, and nothing here should be written as though it did.
