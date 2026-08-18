@@ -24,10 +24,11 @@ test('an unknown API path is JSON, never the app shell', async () => {
 })
 
 test('the operational pages keep their exact paths', async () => {
-  // pages.js registers these and the router takes the first exact match, so
-  // the fallback must never see them. If this breaks, a volunteer typing /scan
-  // gets a blank React shell instead of a scanner.
-  for (const p of ['/scan', '/ops', '/feedback', '/feedback/summary']) {
+  // pages.js registers these and the router takes the first exact match, so the
+  // fallback must never see them. /scan is NOT in this list any more: it moved
+  // into the web app and public/scan.html was deleted with it, so it is served
+  // by the SPA fallback like any other client-side route.
+  for (const p of ['/ops', '/feedback', '/feedback/summary']) {
     const r = await GET(p)
     assert.equal(r.status, 200, p)
     assert.match(r.headers.get('content-type'), /text\/html/, p)

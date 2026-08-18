@@ -63,13 +63,14 @@ npm run build      # the web app, into dist/
 |---|---|
 | `/` | the web app |
 | `/scan` | the scanner — a volunteer opens this on their phone |
+| `/api/scan/roster` | the roster, cached on the device so search works with no signal |
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
 
-**There is a build step now, and there did not use to be.** The four screens
-above are still hand-written HTML served straight from `public/`; `/` and
-everything else is a React app built with Vite. Both are served by the same
+**There is a build step now, and there did not use to be.** `/ops` and the two
+feedback screens are still hand-written HTML served straight from `public/`;
+`/scan`, `/` and everything else is a React app built with Vite. Both are served by the same
 process, and the API is untouched by either.
 
 The reason for the change is in [`docs/MIGRATION.md`](docs/MIGRATION.md), and it
@@ -310,15 +311,18 @@ outside, because both reviews look equally confident.
 
 ## The scanner
 
-Still one HTML file with no build step and no dependencies, on the original
-reasoning that a scanner needing a 200KB download on venue wifi is a scanner
-that does not start.
+Part of the web app, and the same screen the event ran on: **1,877 scans across
+14 stations over two days**, with check-in the highest-rated thing in the
+participant survey at 4.69 out of 5.
 
-That reasoning did not survive contact with an event — see the note above and
-`docs/MIGRATION.md` — and this screen is scheduled to move into the web app.
-Until it does it stays exactly as it is, because the replacement has to be
-demonstrably better on a phone at a meal counter before a volunteer depends on
-it.
+It was a hand-written HTML file until recently, on the reasoning that a scanner
+needing a 200KB download on venue wifi is a scanner that does not start. That
+reasoning did not survive the event that tested it, and keeping a second, weaker
+scanner alive would have meant maintaining both forever. `docs/MIGRATION.md` has
+the argument.
+
+The offline queue moved across near enough unchanged, because it is the asset
+here rather than the thing to improve.
 
 It **queues offline**. Venue wifi fails at exactly the moment four hundred
 people arrive; scans go to localStorage and upload when signal returns. The

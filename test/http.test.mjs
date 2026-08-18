@@ -80,14 +80,29 @@ test('an oversized batch is refused rather than timing out', async () => {
   _resetForTests()
 })
 
-test('the scanner page is served and is self-contained', async () => {
+// The scanner used to be a self-contained HTML file with no external script or
+// stylesheet, so this asserted exactly that. It is a route in the web app now,
+// and asserting "no <script src>" of a built SPA shell would be asserting the
+// opposite of how it works.
+//
+// What still has to be true is that /scan answers at all — a volunteer typing
+// it must never get a 404 — and that whatever answers is HTML. The behaviour
+// that mattered underneath, the offline queue, is covered directly by the
+// scanQueue tests rather than by grepping a page for the word localStorage.
+// NOTE THE COST OF THE MOVE: /scan now needs a build. `git clone && npm start`
+// used to give you a working scanner; it gives you a 501 telling you to build.
+// That is a real change in what it takes to stand this up in a hurry, and it is
+// asserted here rather than discovered at a venue.
+test('/scan answers with a page once the app is built', async () => {
+  const { isBuilt } = await import('../lib/http/spa.js')
   const r = await handle(req('/scan'))
-  assert.equal(r.status, 200)
-  const body = await r.text()
-  // No external anything: it has to start on venue wifi that is already failing.
-  assert.doesNotMatch(body, /<script[^>]+src=/i)
-  assert.doesNotMatch(body, /<link[^>]+stylesheet/i)
-  assert.match(body, /localStorage/, 'queues offline')
+  if (isBuilt()) {
+    assert.equal(r.status, 200)
+    assert.match(r.headers.get('content-type'), /text\/html/)
+  } else {
+    assert.equal(r.status, 501, 'an unbuilt checkout has no scanner')
+    assert.match((await r.json()).detail, /npm run build/)
+  }
 })
 
 test('a judge cannot record scans, and a station cannot score', async () => {
