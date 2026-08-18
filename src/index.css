@@ -1,0 +1,22 @@
+/* Astryx stylesheets. Order matters: reset, then base, then theme tokens. */
+@import '@astryxdesign/core/reset.css';
+@import '@astryxdesign/core/astryx.css';
+@import '@astryxdesign/theme-neutral/theme.css';
+
+:root {
+  /* The four SDG track colours. Tracks are configured per event, but these are
+     the palette the printed artefacts already use, so a screen and a badge
+     agree about which track is which. */
+  --track-1: #4285f4;
+  --track-2: #ea4335;
+  --track-3: #fbbc04;
+  --track-4: #34a853;
+  color-scheme: light;
+}
+
+.container {
+  width: 100%;
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}

@@ -51,17 +51,34 @@ dynamic import, which the bundler's file tracing cannot see. Both of those are
 invisible until the first deploy 500s on every route, which is exactly how they
 were found.
 
-`npm test` needs none of that — it runs against the example config with no
-database.
+`npm test` needs none of that — no database, and **no build**. A contributor
+working on the API should not have to install a front-end toolchain to run the
+suite, and CI checks that promise on every push.
 
-Four screens, no build step between them:
+```bash
+npm run build      # the web app, into dist/
+```
 
 | | |
 |---|---|
+| `/` | the web app |
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
+
+**There is a build step now, and there did not use to be.** The four screens
+above are still hand-written HTML served straight from `public/`; `/` and
+everything else is a React app built with Vite. Both are served by the same
+process, and the API is untouched by either.
+
+The reason for the change is in [`docs/MIGRATION.md`](docs/MIGRATION.md), and it
+is worth reading before assuming the old approach was abandoned carelessly: the
+argument for hand-written HTML was that a scanner has to start on collapsing
+venue wifi, and the event it was built for disproved it. That scanner was React,
+it took 1,877 scans across 14 stations, and check-in was the highest-rated thing
+at the event. The four screens move into the app one at a time, each deleted
+from `public/` by the change that replaces it.
 
 ### Two minutes on what it is
 
@@ -293,8 +310,15 @@ outside, because both reviews look equally confident.
 
 ## The scanner
 
-One HTML file, no build step, no dependencies — because a scanner that needs a
-200KB download on venue wifi is a scanner that does not start.
+Still one HTML file with no build step and no dependencies, on the original
+reasoning that a scanner needing a 200KB download on venue wifi is a scanner
+that does not start.
+
+That reasoning did not survive contact with an event — see the note above and
+`docs/MIGRATION.md` — and this screen is scheduled to move into the web app.
+Until it does it stays exactly as it is, because the replacement has to be
+demonstrably better on a phone at a meal counter before a volunteer depends on
+it.
 
 It **queues offline**. Venue wifi fails at exactly the moment four hundred
 people arrive; scans go to localStorage and upload when signal returns. The

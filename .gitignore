@@ -3,3 +3,4 @@ node_modules/
 hackathon.config.js
 docs/video/.build/
 .vercel
+dist/
