@@ -54,6 +54,8 @@ jobs:
           if echo "$out" | grep -qi 'DATABASE_URL is not set'; then
             echo "::error::.env was not read — the quick start is broken"; exit 1
           fi
+      - name: build the web app, because the quick start now says to
+        run: npm run build
       - name: the server serves its pages
         run: |
           printf 'DATABASE_URL=postgres://u:p@db.example.invalid/none\nADMIN_TOKEN=ci\nBADGE_SECRET=0123456789abcdef0123\n' > .env

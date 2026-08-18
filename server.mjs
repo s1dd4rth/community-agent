@@ -10,6 +10,7 @@ loadEnv()
 import { createServer } from 'node:http'
 import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'
+import { isBuilt } from './lib/http/spa.js'
 
 const config = await loadConfig()
 
@@ -48,6 +49,14 @@ createServer(async (req, res) => {
   res.end(Buffer.from(await response.arrayBuffer()))
 }).listen(port, () => {
   console.log(`${config.event.name}`)
-  console.log(`  scanner   http://localhost:${port}/scan`)
+  // Only print the scanner if it can actually be served. It is a build artefact
+  // now, and a start-up banner offering a URL that answers 501 is the same
+  // class of thing as a send that reports success it did not achieve.
+  if (isBuilt()) {
+    console.log(`  scanner   http://localhost:${port}/scan`)
+    console.log(`  web       http://localhost:${port}/`)
+  } else {
+    console.log('  web app not built — run `npm run build`. /scan and / will 501 until then.')
+  }
   console.log(`  api       http://localhost:${port}/api/ops`)
 })
