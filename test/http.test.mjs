@@ -93,15 +93,17 @@ test('an oversized batch is refused rather than timing out', async () => {
 // used to give you a working scanner; it gives you a 501 telling you to build.
 // That is a real change in what it takes to stand this up in a hurry, and it is
 // asserted here rather than discovered at a venue.
-test('/scan answers with a page once the app is built', async () => {
+test('/scan and /ops answer with a page once the app is built', async () => {
   const { isBuilt } = await import('../lib/http/spa.js')
-  const r = await handle(req('/scan'))
+  for (const path of ['/scan', '/ops']) {
+  const r = await handle(req(path))
   if (isBuilt()) {
     assert.equal(r.status, 200)
     assert.match(r.headers.get('content-type'), /text\/html/)
   } else {
-    assert.equal(r.status, 501, 'an unbuilt checkout has no scanner')
+    assert.equal(r.status, 501, `an unbuilt checkout has no ${path}`)
     assert.match((await r.json()).detail, /npm run build/)
+  }
   }
 })
 
@@ -117,14 +119,26 @@ test('a judge cannot record scans, and a station cannot score', async () => {
   _resetForTests()
 })
 
-test('the ops screen is served, and holds no data of its own', async () => {
+// This used to grep the ops HTML for a <title> and the word Authorization. The
+// page is a route in the web app now, so both would be asserting the internals
+// of a built bundle. The property underneath is what matters and is unchanged:
+// the SCREEN is public, and everything it shows comes from an endpoint that is
+// not. Gating the HTML too would only mean a second login on a laptop somebody
+// is trying to leave open on a table.
+test('the ops screen is reachable without a credential, and its data is not', async () => {
   const { handle } = await import('../lib/http/app.js')
-  const res = await handle(new Request('http://x/ops'))
-  assert.equal(res.status, 200)
-  const body = await res.text()
-  assert.match(body, /<title>Ops<\/title>/)
-  // The page is public; everything it shows comes from an endpoint that is not.
-  assert.match(body, /Authorization/)
+  const { isBuilt } = await import('../lib/http/spa.js')
+
+  const page = await handle(new Request('http://x/ops'))
+  if (isBuilt()) {
+    assert.equal(page.status, 200, 'no token needed to open the screen')
+    assert.match(page.headers.get('content-type'), /text\/html/)
+  } else {
+    assert.equal(page.status, 501, 'an unbuilt checkout has no ops screen')
+  }
+
+  const data = await handle(new Request('http://x/api/ops'))
+  assert.equal(data.status, 401, 'the numbers behind it still need a token')
 })
 
 test('/api/ops refuses without a credential', async () => {
