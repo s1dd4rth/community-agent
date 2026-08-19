@@ -23,6 +23,25 @@ const TOO_FEW = 30
 const C = {
   bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', dim: '#9aa0a6',
   blue: '#4c8dff', ok: '#2ea24a', warn: '#d98218', bad: '#d13c34',
+  // Present-but-unremarkable. It has to be quieter than the reds and oranges
+  // and still obviously NOT the empty track — see barColour.
+  high: '#4a5364',
+}
+
+// The low scores are the ones coloured in: an average hides exactly the people
+// you most needed to hear from.
+//
+// But "quiet" must not mean "indistinguishable from absent". This originally
+// returned `line` for BOTH an empty bar and a 4 or 5, so on [0,0,2,6,6] the two
+// bars holding six people each were the same grey as the two holding nobody,
+// and the reader could not tell which end of the axis the room was standing at.
+// Under thirty responses the mean is withheld, which makes these bars the only
+// quantitative thing on the page — so the collision emptied the screen.
+const barColour = (n, count) => {
+  if (count === 0) return C.line
+  if (n <= 2) return C.bad
+  if (n === 3) return C.warn
+  return C.high
 }
 
 const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 16, marginBottom: 14 }
@@ -155,6 +174,22 @@ export default function FeedbackSummary() {
 
         <div style={card}>
           {(d.ratings || []).length === 0 && <p style={note}>No rating questions configured.</p>}
+
+          {/* The axis, once. Five unlabelled bars are a decoration: nothing on
+              the page said the left one was a 1, so the shape carried no
+              direction and a bad score and a good one looked the same. */}
+          {(d.ratings || []).length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, paddingBottom: 6 }}>
+              <div style={{ flex: '1 1 40%', minWidth: 130 }} />
+              <div style={{ flex: '1 1 40%', display: 'flex', gap: 3 }}>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <div key={n} style={{ flex: 1, textAlign: 'center', color: C.dim, fontSize: 11 }}>{n}</div>
+                ))}
+              </div>
+              <div style={{ minWidth: 50 }} />
+            </div>
+          )}
+
           {(d.ratings || []).map((r) => (
             <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: `1px solid ${C.line}` }}>
               <div style={{ flex: '1 1 40%', minWidth: 130 }}>{r.label}</div>
@@ -171,12 +206,15 @@ export default function FeedbackSummary() {
                     <div
                       key={n}
                       title={`${count} rated ${n}`}
+                      aria-label={`${count} rated ${n} out of 5`}
                       style={{
                         flex: 1,
-                        height: `${Math.max(3, (count / max) * 100)}%`,
+                        // An empty bar is a 2px trace rather than a short bar:
+                        // it should read as the floor of the chart, not as a
+                        // small number of people.
+                        height: count === 0 ? 2 : `${Math.max(8, (count / max) * 100)}%`,
                         borderRadius: 3,
-                        // The low scores are the ones coloured in.
-                        background: count === 0 ? C.line : n <= 2 ? C.bad : n === 3 ? C.warn : C.line,
+                        background: barColour(n, count),
                       }}
                     />
                   )
