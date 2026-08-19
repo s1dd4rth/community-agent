@@ -23,12 +23,15 @@ test('an unknown API path is JSON, never the app shell', async () => {
   assert.equal((await r.json()).error, 'not_found')
 })
 
-test('the operational pages keep their exact paths', async () => {
-  // pages.js registers these and the router takes the first exact match, so the
-  // fallback must never see them. /scan and /ops are NOT in this list any more:
-  // both moved into the web app and their HTML files were deleted with them, so
-  // they are served by the SPA fallback like any other client-side route.
-  for (const p of ['/feedback', '/feedback/summary']) {
+test('every screen is a route in the app now', {
+  skip: !isBuilt() && 'run `npm run build` to exercise this',
+}, async () => {
+  // There is no pages.js any more and public/ is gone: the scanner, the
+  // operations screen and both feedback screens are client-side routes served
+  // by the fallback. What has to stay true is that each still ANSWERS — a
+  // volunteer typing /scan or somebody following a feedback link must never
+  // meet a 404.
+  for (const p of ['/scan', '/ops', '/feedback', '/feedback/summary']) {
     const r = await GET(p)
     assert.equal(r.status, 200, p)
     assert.match(r.headers.get('content-type'), /text\/html/, p)

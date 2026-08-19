@@ -173,10 +173,20 @@ test('every link linkFor generates has a page behind it', async () => {
   try {
     const { linkFor } = await import('../lib/feedback.js')
     const { handle } = await import('../lib/http/app.js')
+    const { isBuilt } = await import('../lib/http/spa.js')
     const url = new URL(linkFor('http://x', 'P-0001'))
     const res = await handle(new Request('http://x' + url.pathname + url.search))
-    assert.equal(res.status, 200, `${url.pathname} is not served`)
-    assert.match(await res.text(), /<title>How was it\?<\/title>/)
+    // The title used to be asserted here, when /feedback was a hand-written
+    // page. It is a client-side route now, so the shell is what comes back and
+    // the browser decides which page renders. The property that mattered is
+    // unchanged and is the one being checked: the path linkFor generates is
+    // SERVED rather than 404ing.
+    if (isBuilt()) {
+      assert.equal(res.status, 200, `${url.pathname} is not served`)
+      assert.match(res.headers.get('content-type'), /text\/html/)
+    } else {
+      assert.notEqual(res.status, 404, `${url.pathname} must never 404`)
+    }
   } finally {
     if (before === undefined) delete process.env.BADGE_SECRET
     else process.env.BADGE_SECRET = before
@@ -185,6 +195,10 @@ test('every link linkFor generates has a page behind it', async () => {
 
 test('the feedback summary screen is served and needs a token for its data', async () => {
   const { handle } = await import('../lib/http/app.js')
-  assert.equal((await handle(new Request('http://x/feedback/summary'))).status, 200)
+  const { isBuilt } = await import('../lib/http/spa.js')
+  const page = await handle(new Request('http://x/feedback/summary'))
+  // Same split as every other screen since they moved into the app: the page
+  // needs a build, the data needs a token, and those are different failures.
+  assert.equal(page.status, isBuilt() ? 200 : 501)
   assert.equal((await handle(new Request('http://x/api/feedback/summary'))).status, 401)
 })

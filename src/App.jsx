@@ -8,6 +8,8 @@ const Home = lazy(() => import('./pages/Home.jsx'))
 const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 const Scan = lazy(() => import('./pages/Scan.jsx'))
 const Ops = lazy(() => import('./pages/Ops.jsx'))
+const Feedback = lazy(() => import('./pages/Feedback.jsx'))
+const FeedbackSummary = lazy(() => import('./pages/FeedbackSummary.jsx'))
 
 export default function App() {
   return (
@@ -16,11 +18,11 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/scan" element={<Scan />} />
         <Route path="/ops" element={<Ops />} />
-        {/* The two feedback screens are still hand-written HTML in public/,
-            served by lib/http/pages.js, and are deliberately NOT claimed here.
-            Each moves in the change that replaces it and is deleted from
-            public/ at the same time. Claiming a path before the page exists
-            takes a working screen off somebody and gives them a blank one. */}
+        <Route path="/feedback" element={<Feedback />} />
+        <Route path="/feedback/summary" element={<FeedbackSummary />} />
+        {/* public/ is empty now: every screen lives here. Anything unmatched
+            falls through to the app's own not-found page rather than the
+            server's, which is a better answer for somebody following a link. */}
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>

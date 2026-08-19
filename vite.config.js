@@ -4,14 +4,13 @@ import react from '@vitejs/plugin-react'
 // The SPA build. Everything under src/ compiles to dist/; lib/ and api/ are the
 // server and are not touched by this.
 //
-// `public/` is NOT Vite's static directory here. It still holds the four
-// hand-written operational pages the server reads at boot, and Vite would copy
-// them into dist/ verbatim and shadow the SPA's own routes. Each of those files
-// is deleted by the phase that replaces it, and until then they are served by
-// lib/http/pages.js rather than by the build.
+// `publicDir` was switched off while public/ held the hand-written operational
+// pages, which Vite would otherwise have copied into dist/ and used to shadow
+// the app's own routes. Every one of those pages is a route now and public/ is
+// gone, so the default is back: drop a favicon or an image in public/ and it
+// will be copied as you would expect.
 export default defineConfig({
   plugins: [react()],
-  publicDir: false,
   build: {
     outDir: 'dist',
     emptyOutDir: true,
