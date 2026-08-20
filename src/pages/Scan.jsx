@@ -347,6 +347,12 @@ export default function Scan() {
               value={tok.value}
               onChange={(e) => tok.setValue(e.target.value)}
               placeholder="Station code"
+              // A placeholder is not a label. It disappears the moment you type
+              // and screen readers treat it inconsistently, so a field with only
+              // a placeholder is a field some volunteers cannot identify at all.
+              // Labelled this way rather than with a visible label element
+              // because the layout is deliberately tight on a phone at a desk.
+              aria-label="Station code"
               autoFocus
               style={{
                 width: '100%', padding: 16, fontSize: 18, borderRadius: 10,
@@ -512,6 +518,7 @@ export default function Scan() {
                 value={manual}
                 onChange={(e) => setManual(e.target.value)}
                 placeholder="Enter code e.g. T4G-0042"
+                aria-label="Enter a participant code by hand"
                 style={{
                   flex: 1, padding: 14, fontSize: 16, borderRadius: 10,
                   border: `1px solid ${C.line}`, background: C.card, color: C.text,
@@ -526,6 +533,7 @@ export default function Scan() {
               value={search}
               onChange={(e) => runSearch(e.target.value)}
               placeholder="No badge? Search by name or email"
+              aria-label="Search for someone by name or email"
               style={{
                 width: '100%', padding: 14, fontSize: 16, borderRadius: 10,
                 border: `1px solid ${C.line}`, background: C.card, color: C.text,
