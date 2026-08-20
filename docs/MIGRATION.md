@@ -149,6 +149,31 @@ which is what `hackathon.config.js` is for.
 status, against demo mode, without touching the database.
 *Risk:* medium, and mostly content rather than code.
 
+**Done.** Registration, team formation, the team page and the content pages all
+exist. Two things were decided differently from the plan above, both on
+purpose:
+
+*Content is validated leniently, not strictly.* Everything else in
+`hackathon.config.js` fails at startup, deliberately, because a wrong scan kind
+surfaces at 3 AM as a refused badge. Prose is not that. Held to the same
+standard, a missing heading in the code of conduct would stop the server
+booting — so editing the FAQ on the morning of the event could take check-in
+down with it. A malformed page is dropped and reported at `/api/content`
+instead, and the operational half is untouched by anything written there.
+
+*Three shapes, not nine pages.* Read together, those nine files are a list of
+questions, a list of titled sections, and a set of times with things happening
+at them. `agenda` and `timeline` are the same shape. Building a component per
+page would have meant an adopter with a tenth kind of page writing React to
+publish a paragraph; a `kind` and a `slug` means they write config and get
+`/whatever` for free.
+
+`tracks` and the awards were already config and stayed there. `workshop` and
+`pastEvents` were not ported as their own shapes: both are marketing pages
+specific to one event, and `sections` carries their content perfectly well.
+An adopter who wants a bespoke landing page should build one rather than bend
+a schema.
+
 ### 5 · Make the claims true again
 
 Rewrite the README's opening, the provenance section, and the deployment notes.

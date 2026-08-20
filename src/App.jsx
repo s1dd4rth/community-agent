@@ -12,6 +12,7 @@ const Feedback = lazy(() => import('./pages/Feedback.jsx'))
 const FeedbackSummary = lazy(() => import('./pages/FeedbackSummary.jsx'))
 const Team = lazy(() => import('./pages/Team.jsx'))
 const Register = lazy(() => import('./pages/Register.jsx'))
+const Content = lazy(() => import('./pages/Content.jsx'))
 
 export default function App() {
   return (
@@ -24,9 +25,22 @@ export default function App() {
         <Route path="/team" element={<Team />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/feedback/summary" element={<FeedbackSummary />} />
-        {/* public/ is empty now: every screen lives here. Anything unmatched
-            falls through to the app's own not-found page rather than the
-            server's, which is a better answer for somebody following a link. */}
+        {/* Pages an organiser wrote in their config: /agenda, /faq, /conduct.
+            Top level, because a participant reads /faq off a poster and should
+            not have to type a prefix that exists for the router's convenience.
+
+            Safe next to the fixed routes above because React Router ranks a
+            static segment ABOVE a dynamic one — /scan matches Scan, not this,
+            whatever order they appear in. Config validation refuses these slugs
+            as well, so an organiser who tries to claim one is told rather than
+            left wondering why their page never appears. There is a test for
+            both halves, because "the router ranks it correctly" is exactly the
+            kind of thing that is true until a version bump. */}
+        <Route path="/:slug" element={<Content />} />
+
+        {/* Anything unmatched falls through to the app's own not-found page
+            rather than the server's, which is a better answer for somebody
+            following a link. */}
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Suspense>

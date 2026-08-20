@@ -19,39 +19,47 @@ import { join } from 'node:path'
 // deployed page rather than by reading the code.
 const PAGES = join(process.cwd(), 'src', 'pages')
 
-/**
- * The opening tag.
- *
- * Honours braces, so `onChange={(e) => …}` is not mistaken for its end, and
- * skips comments, so a note ABOUT a label sitting between the attributes does
- * not end the tag on the angle bracket in its prose. Both of those were found
- * the same way: by this test failing on a tag that was correctly labelled.
- */
-function openingTag(src, from) {
-  let depth = 0
-  for (let i = from; i < src.length; i++) {
-    if (src.startsWith('//', i)) { i = src.indexOf('\n', i); if (i < 0) break; continue }
-    if (src.startsWith('/*', i)) { i = src.indexOf('*/', i) + 1; if (i < 1) break; continue }
-    const c = src[i]
-    if (c === '{') depth++
-    else if (c === '}') depth--
-    else if (c === '>' && depth === 0) return src.slice(from, i)
-  }
-  return src.slice(from)
-}
+// Comments are stripped before scanning, and the tag walker honours braces.
+// Both of those exist because this test failed on code that was correct: a
+// comment mentioning a label element ended the tag early. The helper is shared
+// with the content test, which was fooled the same way. See test/source-utils.mjs.
+const { withoutComments, openingTag } = await import('./source-utils.mjs')
 
 const files = readdirSync(PAGES).filter((f) => f.endsWith('.jsx'))
+
+/**
+ * Does a label in this file point at THIS field?
+ *
+ * The first version asked whether the file contained any `<label htmlFor=` at
+ * all, which meant one labelled field vouched for every other field beside it.
+ * Removing a label from a real page did not fail the test — found by trying it,
+ * which is the only way a too-lenient guard is ever found.
+ */
+const labelPointsAt = (src, tag) => {
+  const literal = tag.match(/\bid\s*=\s*"([^"]+)"/)
+  if (literal) return new RegExp(`htmlFor=\\{?["\`]${literal[1]}["\`]\\}?`).test(src)
+
+  // A generated id — `id={id}` inside a map. It cannot be resolved statically,
+  // so the question becomes whether a label in this file is bound to the same
+  // expression.
+  const expr = tag.match(/\bid\s*=\s*\{([^}]+)\}/)
+  if (expr) {
+    const same = expr[1].replace(/\s+/g, '')
+    return [...src.matchAll(/htmlFor=\{([^}]+)\}/g)]
+      .some((m) => m[1].replace(/\s+/g, '') === same)
+  }
+  return false
+}
 
 test('every text field is labelled for somebody who cannot see it', () => {
   const unlabelled = []
   for (const file of files) {
-    const src = readFileSync(join(PAGES, file), 'utf8')
+    const src = withoutComments(readFileSync(join(PAGES, file), 'utf8'))
     for (const m of src.matchAll(/<(input|textarea)\b/g)) {
       const tag = openingTag(src, m.index)
       const labelled = /aria-label\s*=/.test(tag)
         || /aria-labelledby\s*=/.test(tag)
-        // An id is only a label if something points at it.
-        || (/\bid\s*=\s*[{"]/.test(tag) && /<label\b[^>]*\bhtmlFor=/.test(src))
+        || labelPointsAt(src, tag)
       if (!labelled) {
         const line = src.slice(0, m.index).split('\n').length
         unlabelled.push(`${file}:${line} <${m[1]}>`)
@@ -68,7 +76,7 @@ test('no text field is small enough to make iOS zoom on focus', () => {
   // reproduces on a phone, which is where all of these are used.
   const small = []
   for (const file of files) {
-    const src = readFileSync(join(PAGES, file), 'utf8')
+    const src = withoutComments(readFileSync(join(PAGES, file), 'utf8'))
     for (const m of src.matchAll(/<(input|textarea)\b/g)) {
       const tag = openingTag(src, m.index)
       const size = tag.match(/fontSize:\s*([\d.]+)/)

@@ -142,4 +142,103 @@ export default {
     provider: 'echo',
     model: 'gemini-3.6-flash',
   },
+
+  // ── the pages people read ──────────────────────────────────────────────────
+  //
+  // Each becomes a page at its slug: `faq` is served at /faq. Three kinds cover
+  // what an event actually publishes:
+  //
+  //   qa        questions and answers
+  //   sections  headed blocks of prose — a code of conduct, rules, an
+  //             explanation of how something works
+  //   schedule  groups of times with things happening at them. An agenda and a
+  //             run-up timeline are the same shape, which is why they are not
+  //             two different features.
+  //
+  // `a`, `body` and `intro` take a string or an array of strings; an array is
+  // paragraphs. Text is rendered as TEXT, never as markup, so an angle bracket
+  // in an answer shows up as an angle bracket.
+  //
+  // UNLIKE EVERYTHING ABOVE, A MISTAKE HERE IS NOT FATAL. The rest of this file
+  // is validated strictly and refuses to start, because a wrong scan kind
+  // surfaces at 3 AM as a refused badge. A malformed page is just dropped, and
+  // says so at /api/content — editing the FAQ on the morning of the event
+  // should never be able to stop check-in.
+  //
+  // Delete all of this if you would rather host your own site. Nothing else
+  // depends on it.
+  content: {
+    pages: [
+      {
+        slug: 'faq',
+        title: 'Questions',
+        kind: 'qa',
+        items: [
+          {
+            q: 'Do I need a team to register?',
+            a: 'No. Register on your own and form a team when you arrive — most people do.',
+          },
+          {
+            q: 'What does it cost?',
+            a: 'Nothing.',
+          },
+          {
+            q: 'I have never been to one of these. Is it for me?',
+            a: [
+              'Yes. Most people at any given hackathon are at their first.',
+              'Bring a laptop and something you are curious about. That is genuinely the whole list.',
+            ],
+          },
+        ],
+      },
+      {
+        slug: 'conduct',
+        title: 'Code of conduct',
+        kind: 'sections',
+        intro: 'This applies to everyone here, including the people running it.',
+        items: [
+          {
+            title: 'What we expect',
+            body: [
+              'Treat everyone as a colleague you will meet again. Most people here have never met each other, and the tone of the room is set in the first hour.',
+              'Be generous with help. Nothing you do for another team costs you anything in judging.',
+            ],
+          },
+          {
+            title: 'What is not acceptable',
+            body: 'Harassment of any kind, in person or online. If you are not sure whether something counts, it counts.',
+          },
+          {
+            title: 'If something happens',
+            body: 'Find any organiser, in person or by phone. You will be believed, and you decide what happens next.',
+          },
+        ],
+      },
+      {
+        slug: 'agenda',
+        title: 'The weekend',
+        kind: 'schedule',
+        items: [
+          {
+            label: 'Saturday',
+            slots: [
+              { at: '09:00', title: 'Doors and check-in' },
+              { at: '10:30', title: 'Building starts', kind: 'key' },
+              { at: '13:00', title: 'Lunch', kind: 'meal' },
+              { at: '17:00', title: 'Teams going home leave', detail: 'Come back at 09:00 tomorrow.' },
+            ],
+          },
+          {
+            label: 'Sunday',
+            slots: [
+              { at: '09:00', title: 'Doors' },
+              { at: '12:00', title: 'Building stops', kind: 'key' },
+              { at: '13:00', title: 'Demos at your table' },
+              { at: '16:00', title: 'Closing' },
+            ],
+          },
+        ],
+      },
+    ],
+  },
 }
