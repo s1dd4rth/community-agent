@@ -35,6 +35,23 @@ const files = readdirSync(PAGES).filter((f) => f.endsWith('.jsx'))
  * Removing a label from a real page did not fail the test — found by trying it,
  * which is the only way a too-lenient guard is ever found.
  */
+/**
+ * Is the field simply wrapped in a label?
+ *
+ * `<label><input …/> Only people who checked in</label>` needs no `htmlFor`:
+ * the association is implicit and screen readers honour it. Without this the
+ * guard reports valid markup, and a check that cries wolf is one people learn
+ * to silence — which is the failure this whole file exists to avoid.
+ *
+ * Decided by whichever comes closer looking backwards: an unclosed `<label`, or
+ * the `</label>` that would have ended it.
+ */
+const wrappedInLabel = (src, at) => {
+  const open = src.lastIndexOf('<label', at)
+  if (open < 0) return false
+  return src.lastIndexOf('</label>', at) < open
+}
+
 const labelPointsAt = (src, tag) => {
   const literal = tag.match(/\bid\s*=\s*"([^"]+)"/)
   if (literal) return new RegExp(`htmlFor=\\{?["\`]${literal[1]}["\`]\\}?`).test(src)
@@ -60,6 +77,7 @@ test('every text field is labelled for somebody who cannot see it', () => {
       const labelled = /aria-label\s*=/.test(tag)
         || /aria-labelledby\s*=/.test(tag)
         || labelPointsAt(src, tag)
+        || wrappedInLabel(src, m.index)
       if (!labelled) {
         const line = src.slice(0, m.index).split('\n').length
         unlabelled.push(`${file}:${line} <${m[1]}>`)
@@ -86,4 +104,33 @@ test('no text field is small enough to make iOS zoom on focus', () => {
     }
   }
   assert.deepEqual(small, [], `these fields will zoom on an iPhone:\n  ${small.join('\n  ')}`)
+})
+
+test('a heading on a dark screen sets its own colour', () => {
+  // The design system styles `h1` directly, so a heading inheriting `color`
+  // from a dark parent loses to that rule and renders near-black on near-black.
+  // The print screen shipped exactly that: its title measured 1.05:1 against
+  // the page, which is invisible rather than merely poor.
+  //
+  // Nothing catches this except looking, and looking does not scale to every
+  // screen on every change — so the rule is simply that a dark page states the
+  // colour of its own headings.
+  const DARK_BG = "bg: '#0f1115'"
+  const offenders = []
+
+  for (const file of files) {
+    const raw = readFileSync(join(PAGES, file), 'utf8')
+    if (!raw.includes(DARK_BG)) continue          // a light screen; the default is fine
+    const src = withoutComments(raw)
+
+    for (const m of src.matchAll(/<h[12]\s+style=\{\{/g)) {
+      const tag = openingTag(src, m.index)
+      if (!/\bcolor\s*:/.test(tag)) {
+        offenders.push(`${file}:${src.slice(0, m.index).split('\n').length}`)
+      }
+    }
+  }
+
+  assert.deepEqual(offenders, [],
+    `these headings will render dark-on-dark:\n  ${offenders.join('\n  ')}`)
 })

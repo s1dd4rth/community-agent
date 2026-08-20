@@ -84,6 +84,8 @@ shipped once.
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/api/scan/roster` | the roster, cached on the device so search works with no signal |
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
+| `/judge` | a scorecard, filled in standing at a team's table |
+| `/print` | badges, table cards, role cards, certificates |
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
 | `/agenda`, `/faq`, … | whatever pages you wrote in `content.pages` |
@@ -545,8 +547,9 @@ on purpose: a check that needs a credential is a check nobody runs.
   HTML deleted ✓
 - **10 — the participant side** · registration, forming and joining a team, a
   team's own page, event content as configuration ✓
-- **next** · the screens still missing — judge, print, badges, certificates —
-  and then a second event, run on this rather than beside it
+- **11 — paper and panels** · judging, badges, table cards, role cards,
+  certificates ✓
+- **next** · a second event, run on this rather than beside it
 
 ## Licence
 
