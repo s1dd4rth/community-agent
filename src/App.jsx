@@ -11,6 +11,7 @@ const Ops = lazy(() => import('./pages/Ops.jsx'))
 const Feedback = lazy(() => import('./pages/Feedback.jsx'))
 const FeedbackSummary = lazy(() => import('./pages/FeedbackSummary.jsx'))
 const Team = lazy(() => import('./pages/Team.jsx'))
+const Register = lazy(() => import('./pages/Register.jsx'))
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/scan" element={<Scan />} />
         <Route path="/ops" element={<Ops />} />
+        <Route path="/register" element={<Register />} />
         <Route path="/team" element={<Team />} />
         <Route path="/feedback" element={<Feedback />} />
         <Route path="/feedback/summary" element={<FeedbackSummary />} />

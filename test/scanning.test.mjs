@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { _setDbForTests, _resetForTests } from '../lib/db.js'
-import { _resetForTests as resetConfig } from '../lib/config.js'
+
 
 process.env.BADGE_SECRET = 'test-secret-at-least-16-chars-long'
 // The EXAMPLE config, never the operator's own: hackathon.config.js is

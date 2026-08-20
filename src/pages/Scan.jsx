@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useTokenField } from '../lib/useTokenField.js'
 import {
-  getQueue, setQueue, enqueue, resolveQueue, newScanId,
+  getQueue, enqueue, resolveQueue, newScanId,
   getRoster, setRoster, getSeen, seenKey, markSeen, toneFor,
 } from '../lib/scanQueue.js'
 

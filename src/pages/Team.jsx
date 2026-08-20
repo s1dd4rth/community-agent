@@ -59,6 +59,144 @@ const FIELDS = [
 
 const draftKey = (team) => `team_draft_${team}`
 
+/** "Bhavana L" → "Bhavana". Addressing somebody by their full name reads as a letter from a bank. */
+const first = (name) => String(name || '').trim().split(/\s+/)[0]
+
+const field = {
+  width: '100%', padding: 12, fontSize: 16, borderRadius: 10,
+  border: `1px solid ${C.line}`, background: C.card, color: C.text,
+  fontFamily: 'inherit', boxSizing: 'border-box',
+}
+
+const primary = {
+  width: '100%', padding: '15px 18px', fontSize: 16.5, fontWeight: 600,
+  borderRadius: 10, border: 'none', cursor: 'pointer',
+  background: C.accent, color: '#fff',
+}
+
+/**
+ * Before there is a team, there is this.
+ *
+ * JOINING COMES FIRST, and that ordering is the whole design. At an event most
+ * people are the second, third or fourth member of a team that already exists —
+ * only one person in four ever needs to create one. Putting "start a team"
+ * first is how you end up with four one-person teams called the same thing,
+ * which is a real failure with a name: three registrations once spelled one
+ * team three ways and became three teams with one member each.
+ */
+function JoinOrCreate({ query, you, onDone }) {
+  const [joinCode, setJoinCode] = useState('')
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(null)
+  const [error, setError] = useState(null)
+
+  const call = async (what, body) => {
+    setBusy(what)
+    setError(null)
+    try {
+      const r = await fetch(`/api/team/${what}?${query}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      const d = await r.json().catch(() => ({}))
+      if (!r.ok || !d.ok) {
+        // The server writes these, because it is the only side that knows
+        // WHICH refusal happened. A generic message here would throw that away.
+        setError(d.detail || 'That did not work. Try again in a moment.')
+        setBusy(null)
+        return
+      }
+      onDone()
+    } catch {
+      setError('Could not reach us. Check your connection and try again.')
+      setBusy(null)
+    }
+  }
+
+  return (
+    <>
+      <h1 style={{ fontSize: 26, margin: '0 0 8px' }}>You are not on a team yet</h1>
+      <p style={{ color: C.dim, lineHeight: 1.6, margin: '0 0 28px' }}>
+        Hello {first(you?.name)}. Either somebody has given you a code, or you are the one
+        starting the team.
+      </p>
+
+      {error && (
+        <p role="alert" style={{
+          color: C.bad, background: '#fce8e6', padding: '10px 12px',
+          borderRadius: 8, marginBottom: 18, lineHeight: 1.55,
+        }}>
+          {error}
+        </p>
+      )}
+
+      <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 18 }}>
+        <label htmlFor="joinCode" style={{ display: 'block', fontWeight: 600, marginBottom: 3 }}>
+          Someone gave me a code
+        </label>
+        <p id="joinCode-hint" style={{ color: C.dim, fontSize: 13.5, margin: '0 0 8px', lineHeight: 1.5 }}>
+          Six characters. O, I and L never appear in one, so if you are reading a circle it is a zero.
+        </p>
+        <input
+          id="joinCode"
+          aria-describedby="joinCode-hint"
+          value={joinCode}
+          onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
+          placeholder="K7F3QM"
+          // A join code is not a word. Every one of these is off by default on
+          // a phone keyboard and every one of them would corrupt what is typed.
+          autoCapitalize="characters"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck="false"
+          maxLength={12}
+          style={{ ...field, letterSpacing: '0.14em', fontSize: 19, textTransform: 'uppercase' }}
+        />
+        <button
+          type="button"
+          onClick={() => call('join', { joinCode })}
+          disabled={busy === 'join'}
+          style={{ ...primary, marginTop: 10, opacity: busy === 'join' ? 0.7 : 1 }}
+        >
+          {busy === 'join' ? 'Joining…' : 'Join that team'}
+        </button>
+      </div>
+
+      <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 30, paddingTop: 18 }}>
+        <label htmlFor="teamName" style={{ display: 'block', fontWeight: 600, marginBottom: 3 }}>
+          I am starting a team
+        </label>
+        <p id="teamName-hint" style={{ color: C.dim, fontSize: 13.5, margin: '0 0 8px', lineHeight: 1.5 }}>
+          Only one of you needs to do this. You will get a code to give the others — check nobody
+          on your team has already made one.
+        </p>
+        <input
+          id="teamName"
+          aria-describedby="teamName-hint"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Team name"
+          maxLength={80}
+          style={field}
+        />
+        <button
+          type="button"
+          onClick={() => call('create', { name })}
+          disabled={busy === 'create'}
+          style={{
+            ...primary, marginTop: 10,
+            background: C.card, color: C.text, border: `1px solid ${C.line}`,
+            opacity: busy === 'create' ? 0.7 : 1,
+          }}
+        >
+          {busy === 'create' ? 'Creating…' : 'Start a team'}
+        </button>
+      </div>
+    </>
+  )
+}
+
 export default function Team() {
   const [params] = useSearchParams()
   const code = (params.get('c') || '').trim()
@@ -85,7 +223,7 @@ export default function Team() {
         const d = await r.json().catch(() => ({}))
         if (cancelled) return
         if (!r.ok || !d.ok) {
-          setState({ status: 'dead', kind: d.error || 'bad_link', detail: d.detail })
+          setState({ status: 'dead', kind: d.error || 'bad_link', detail: d.detail, you: d.you })
           return
         }
         teamCode.current = d.team.code
@@ -158,6 +296,20 @@ export default function Team() {
 
   if (state.status === 'loading') return page(<p style={{ color: C.dim }}>One moment…</p>)
 
+  // Not being on a team is a STATE, not a failure — it is where every
+  // participant starts. It got the same apology page as a broken link in the
+  // first version, which told several hundred people that something was wrong
+  // when the answer was simply "form your team".
+  if (state.status === 'dead' && state.kind === 'no_team') {
+    return page(
+      <JoinOrCreate
+        query={query}
+        you={state.you}
+        onDone={() => { window.location.reload() }}
+      />,
+    )
+  }
+
   if (state.status === 'dead') {
     // Each of these is a different problem, so each gets its own remedy. The
     // temptation is one message for all four; the cost of that is a queue at
@@ -193,7 +345,8 @@ export default function Team() {
     )
   }
 
-  const { team, you, members, proposal, history, hadDraft } = state
+  const { team, you, members, proposal, history, hadDraft, joinCode, full, maxSize } = state
+  const placesLeft = Math.max(0, (maxSize || 0) - members.length)
 
   return page(
     <>
@@ -204,6 +357,26 @@ export default function Team() {
       <p style={{ color: C.dim, fontSize: 13.5, margin: '0 0 26px' }}>
         Signed in as {you.name}. Anyone on the team can edit this, and every version is kept.
       </p>
+
+      {/* Shown until the team is full, then it stops — a code on screen after
+          the last seat is taken is an invitation to a refusal. */}
+      {joinCode && !full && (
+        <div style={{
+          background: C.card, border: `1px solid ${C.line}`,
+          borderRadius: 10, padding: '12px 14px', marginBottom: 18,
+        }}>
+          <p style={{ margin: '0 0 6px', fontSize: 13.5, color: C.dim }}>
+            Read this to anyone still joining ({placesLeft}{' '}
+            {placesLeft === 1 ? 'place' : 'places'} left):
+          </p>
+          <p style={{
+            margin: 0, fontSize: 25, fontWeight: 700, letterSpacing: '0.16em',
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+          }}>
+            {joinCode}
+          </p>
+        </div>
+      )}
 
       {hadDraft && (
         <p style={{

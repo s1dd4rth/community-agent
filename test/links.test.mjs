@@ -42,7 +42,7 @@ test('an unset secret has no fingerprint at all', async () => {
 })
 
 test('THE BUG: a mismatched key is caught before anything is sent', async () => {
-  const { preflightSigning, SigningMismatch } = await import('../lib/links.js')
+  const { preflightSigning } = await import('../lib/links.js')
   const { keyFingerprint } = await import('../lib/badges.js')
   const serverPrint = await withSecret(OTHER, () => keyFingerprint())
 

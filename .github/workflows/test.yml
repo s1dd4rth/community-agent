@@ -69,6 +69,20 @@ jobs:
   # Nothing that identifies a real person, and no credential, may reach a
   # repository that is going to be public. Cheap to run, and the one mistake
   # that cannot be undone by a later commit.
+  # `vite build` compiles JSX without resolving identifiers, so a component
+  # referencing a helper that was never defined in that file builds cleanly,
+  # passes a green suite and renders a blank page. That is how the team screen
+  # reached the live demo as a ReferenceError. The linter is scoped to that
+  # class of mistake and has no opinion about formatting.
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22.x' }
+      - run: npm ci
+      - run: npm run lint
+
   hygiene:
     runs-on: ubuntu-latest
     steps:
