@@ -27,8 +27,8 @@ const adapter = (pg) => async (strings, ...vals) => {
 const { sign, signScoped, teamUrl } = await import('../lib/badges.js')
 const { handle } = await import('../lib/http/app.js')
 
-const GET = (path) => handle(new Request(`https://e.org${path}`))
-const POST = (path, body) => handle(new Request(`https://e.org${path}`, {
+const GET = (path) => handle(new Request(`https://example.org${path}`))
+const POST = (path, body) => handle(new Request(`https://example.org${path}`, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
 }))
 
@@ -41,13 +41,13 @@ async function seed(sql) {
   const [a] = await sql`select id from teams where code = 'TEAM-001'`
   const [b] = await sql`select id from teams where code = 'TEAM-002'`
   await sql`insert into participants (code, email, name, team_id, status)
-            values ('T4G-0001', 'a@e.org', 'Anitha', ${a.id}, 'active')`
+            values ('T4G-0001', 'a@example.org', 'Anitha', ${a.id}, 'active')`
   await sql`insert into participants (code, email, name, team_id, status)
-            values ('T4G-0002', 'b@e.org', 'Bala', ${b.id}, 'active')`
+            values ('T4G-0002', 'b@example.org', 'Bala', ${b.id}, 'active')`
   await sql`insert into participants (code, email, name, team_id, status)
-            values ('T4G-0003', 'c@e.org', 'Chitra', null, 'active')`
+            values ('T4G-0003', 'c@example.org', 'Chitra', null, 'active')`
   await sql`insert into participants (code, email, name, team_id, status)
-            values ('T4G-0004', 'd@e.org', 'Divya', ${a.id}, 'withdrawn')`
+            values ('T4G-0004', 'd@example.org', 'Divya', ${a.id}, 'withdrawn')`
 }
 
 const withDb = async (fn) => {
@@ -208,7 +208,7 @@ test('the emailed link is the shape the page expects', { skip }, async () => {
   // that have been wrong before: 256 feedback links once went out signed with a
   // key the server did not hold. This asserts the two agree.
   await withDb(async () => {
-    const url = new URL(teamUrl('https://e.org', 'T4G-0001'))
+    const url = new URL(teamUrl('https://example.org', 'T4G-0001'))
     assert.equal(url.pathname, '/team')
     const r = await GET(`/api/team?${url.searchParams}`)
     assert.equal(r.status, 200)
