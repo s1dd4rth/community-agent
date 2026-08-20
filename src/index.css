@@ -20,3 +20,35 @@
   margin: 0 auto;
   padding: 0 1.25rem;
 }
+
+/* Keyboard focus, everywhere.
+   The participant screens are written with inline styles so they stay legible
+   on any phone without the design system loading first. Inline styles cannot
+   express :focus-visible, so it lives here — and it has to, because a form you
+   can only fill in with a mouse is one that excludes anybody using a keyboard
+   or a switch device. `:focus-visible` rather than `:focus` so a pointer user
+   is not given a ring they did not ask for. */
+:where(input, textarea, select, button, [href], [tabindex]):focus-visible {
+  outline: 2px solid #26415e;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :where(input, textarea, select, button, [href], [tabindex]):focus-visible {
+    outline-color: #7fb0ff;
+  }
+}
+
+/* Somebody who has asked their operating system to stop animating things has
+   usually done so because motion makes them ill. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -23,9 +23,17 @@ const TOO_FEW = 30
 const C = {
   bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', dim: '#9aa0a6',
   blue: '#4c8dff', ok: '#2ea24a', warn: '#d98218', bad: '#d13c34',
-  // Present-but-unremarkable. It has to be quieter than the reds and oranges
-  // and still obviously NOT the empty track — see barColour.
-  high: '#4a5364',
+  // Present-but-unremarkable. Quieter than the reds and oranges, and still
+  // obviously not the empty track — see barColour.
+  //
+  // Measured rather than picked. The first version of this was #4a5364, which
+  // looked right on the monitor it was chosen on and sits at 2.18:1 against the
+  // card. These bars are the only quantitative thing on the page once the mean
+  // is withheld, so they are a graphical object needed to understand the
+  // content and WCAG asks 3:1 for those. This clears it against both the card
+  // (4.25) and the empty track (3.38) while staying well below warn at 5.75, so
+  // a bad score still dominates the row.
+  high: '#748099',
 }
 
 // The low scores are the ones coloured in: an average hides exactly the people
