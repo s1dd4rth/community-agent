@@ -19,8 +19,16 @@ of the honest claim, and it is set out in [Provenance](#provenance) below.
 
 ## See it first
 
+**[buildathon-pi.vercel.app](https://buildathon-pi.vercel.app)** — a running
+instance, seeded, with the credentials printed on the front page. The scanner,
+the floor, a team editing its own proposal, the feedback form and what the
+answers say. It resets on every deploy, so nothing you do to it matters.
+
+Or run the same thing locally:
+
 ```bash
 npm install
+npm run build
 DEMO_MODE=1 ADMIN_TOKEN=demo npm start
 ```
 
@@ -41,8 +49,14 @@ npm install
 cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
 cp hackathon.config.example.js hackathon.config.js
 npm run setup                              # creates the tables
+npm run build                              # the web app, into dist/
 npm start
 ```
+
+**`npm run build` is part of the sequence, not an optional extra.** Every screen
+is a route in the web app now, so an unbuilt checkout serves a 501 that says so
+rather than a page. CI runs these commands in this order on a fresh clone, which
+is the only way this stays true.
 
 **On a serverless host, set `HACKATHON_CONFIG_JSON` instead of copying the
 config file.** A file sitting next to the code is not guaranteed to be deployed
@@ -53,41 +67,53 @@ were found.
 
 `npm test` needs none of that — no database, and **no build**. A contributor
 working on the API should not have to install a front-end toolchain to run the
-suite, and CI checks that promise on every push.
+suite. The handful of tests that do need `dist/` skip themselves and say why,
+and CI runs the suite both ways so the promise cannot quietly lapse.
 
-```bash
-npm run build      # the web app, into dist/
-```
+`npm run lint` catches one class of mistake and has no opinion about
+formatting. It exists because `vite build` compiles JSX without resolving
+identifiers: a component referencing a helper that was never defined in that
+file builds cleanly, keeps a green suite, and renders a blank page. That
+shipped once.
 
 | | |
 |---|---|
 | `/` | the web app |
+| `/register` | registration — two required fields, the rest optional |
+| `/team?c=…&s=…` | a team's own page: form or join one, write the proposal |
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/api/scan/roster` | the roster, cached on the device so search works with no signal |
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
 | `/feedback/summary` | what the answers say |
+| `/agenda`, `/faq`, … | whatever pages you wrote in `content.pages` |
 
-**There is a build step now, and there did not use to be.** `/ops` and the two
-feedback screens are still hand-written HTML served straight from `public/`;
-`/scan`, `/` and everything else is a React app built with Vite. Both are served by the same
-process, and the API is untouched by either.
+**There is a build step now, and there did not use to be.** Every screen is a
+route in one React app built with Vite; `public/` and the hand-written HTML that
+lived in it are gone. The API is untouched by any of it — same handler, same
+tests, and `npm test` still runs without a browser.
 
 The reason for the change is in [`docs/MIGRATION.md`](docs/MIGRATION.md), and it
 is worth reading before assuming the old approach was abandoned carelessly: the
 argument for hand-written HTML was that a scanner has to start on collapsing
 venue wifi, and the event it was built for disproved it. That scanner was React,
 it took 1,877 scans across 14 stations, and check-in was the highest-rated thing
-at the event. The four screens move into the app one at a time, each deleted
-from `public/` by the change that replaces it.
+at the event.
 
 ### Two minutes on what it is
 
 [**docs/video/buildathon-agent.mp4**](docs/video/buildathon-agent.mp4) — 2:05,
 1080p, captions burned in and no audio, so a voice track can be laid over it
-without re-cutting. `docs/video/script.md` is the narration;
-`node docs/video/build.mjs` rebuilds the film from the current screens, so the
-product shots in it cannot drift from the software.
+without re-cutting. `docs/video/script.md` is the narration and
+`node docs/video/build.mjs` re-cuts the film.
+
+It used to say here that the product shots in it "cannot drift from the
+software". That was wrong, and worth correcting rather than deleting: the build
+composes the film from `docs/img/*.png`, which are ordinary files somebody has
+to remember to retake. They were not retaken when the screens moved into the
+React app, so for a while the video and this page both showed a UI that no
+longer existed. **The film is currently one UI behind.** The stills below are
+current; the video will be re-cut with the remaining screens.
 
 ### `/ops` — the floor
 
@@ -111,6 +137,15 @@ hidden outright rather than greyed, because a number on a screen gets read out
 in a meeting whatever colour it is.
 
 ![The feedback summary](docs/img/feedback.png)
+
+### `/team` — the only screen a participant writes to
+
+No account. The emailed link is the credential, and it is a *different*
+signature from the badge on their lanyard, because a badge spends two days face
+up on a table. Every keystroke is kept on the device before anything is sent, so
+a dropped connection at 1 AM costs nothing.
+
+![A team's own page](docs/img/team.png)
 
 Mint a desk token, open the scanner on a phone, paste it in:
 
@@ -161,6 +196,13 @@ Those are corrections, which means they are better than what shipped and have
 never been proven at volume. The cheapest way to close that gap is to run this
 alongside your own event — the scanner and the ops screen against a copy of
 your data — rather than trusting a test suite written beside the code it tests.
+
+**The demo is not evidence, and should not be read as any.** It is twenty-six
+invented people on a Postgres compiled to WebAssembly. It shows that the screens
+work and that the numbers add up; it says nothing at all about four hundred
+people arriving at once on wifi that is already failing. That distinction is the
+entire content of "designs proven, implementation new", and it stops being true
+the moment somebody quotes the demo as a track record.
 
 ## The flow
 
@@ -364,13 +406,24 @@ single Vercel function via `api/index.js` — one function for every route,
 because the Hobby plan allows twelve and a file per endpoint hits that ceiling
 immediately.
 
-`vercel.json` carries `includeFiles: public/**`, and it is load-bearing: the
-pages are read from disk with `readFileSync` at startup, and Vercel's bundler
-traces imports rather than computed paths, so without it the function deploys
-cleanly and then 500s on every page. The handler itself is tested — a Request
-in, a Response out, `/scan`, `/ops`, `/feedback` and `/api/signing-key` all
-200 — but **nobody has deployed it to Vercel yet.** If you are the first, that
-line is the one to suspect.
+`vercel.json` carries `includeFiles: dist/**`. The built app is read from disk
+with `readFileSync`, and Vercel's bundler traces imports rather than computed
+paths, so a path assembled at runtime is not something it can see.
+
+**It has been deployed now** — the demo at the top of this page is it, and the
+first deploy 500'd on every route for exactly the reason in the quick start:
+`hackathon.config.js` is gitignored and never reached the deployment, and
+pointing `HACKATHON_CONFIG` at the committed example did not help either,
+because the dynamic import is invisible to file tracing. `HACKATHON_CONFIG_JSON`
+carries the whole config and needs no file to exist.
+
+The trap worth knowing before your own deploy: **anything the running instance
+needs must be in the environment, not merely in the repository.** That has now
+bitten three times on the same project — the config, then `BADGE_SECRET` (unset
+for days, so every signed link was rejected and the demo advertised a feedback
+page that told each visitor their link was invalid), then a config section added
+in the repository while the deployed `HACKATHON_CONFIG_JSON` still predated it,
+leaving the new pages silently empty.
 
 ## Three rules the code enforces
 
@@ -414,14 +467,30 @@ Two files, and they answer different questions.
 
 ### `hackathon.config.js` — what your event *is*
 
-Tracks, rubric and weights, awards, scan kinds, modules, mail. Copy
-`hackathon.config.example.js` and read it top to bottom: it is annotated, and
-every field in it exists because changing that thing used to mean editing code.
+Tracks, rubric and weights, awards, scan kinds, modules, mail, and the pages
+people read. Copy `hackathon.config.example.js` and read it top to bottom: it is
+annotated, and every field in it exists because changing that thing used to mean
+editing code.
 
 Validation runs at startup and reports **every** problem at once, rather than
 one per run — weights that do not sum to 1, a scan `prerequisite` naming a kind
 that does not exist, an end date before the start. Fixing six mistakes should
 cost one restart, not six.
+
+**`content.pages` is the one section validated differently, on purpose.**
+Agenda, questions, code of conduct — each becomes a page at its slug, in one of
+three kinds: `qa`, `sections`, `schedule`. An agenda and a run-up timeline are
+the same shape, which is why they are not two features.
+
+A mistake there is *not* fatal. Everything else in this file fails at startup
+because a wrong scan kind surfaces at 3 AM as a refused badge, and the only safe
+moment to find that is before anyone is queuing. Prose is not that: held to the
+same standard, a missing heading in the code of conduct would stop the server
+booting, so editing the FAQ on the morning of the event could take check-in down
+with it. A malformed page is dropped and reported at `/api/content` instead.
+
+Text is rendered as text, never as markup. An event site that injects HTML from
+a config file is one bad paste from being a phishing page on its own domain.
 
 ### `.env` — the three secrets, and the trap in the middle one
 
@@ -472,7 +541,12 @@ on purpose: a check that needs a credential is a check nobody runs.
 - **6 — the surface** · HTTP layer, scanner UI ✓
 - **7 — after** · thank-you mail and feedback ✓
 - **8 — the screens** · ops, feedback form, feedback summary ✓
-- **next** · a second event, run on this rather than beside it
+- **9 — one web app** · every screen a route; `public/` and the hand-written
+  HTML deleted ✓
+- **10 — the participant side** · registration, forming and joining a team, a
+  team's own page, event content as configuration ✓
+- **next** · the screens still missing — judge, print, badges, certificates —
+  and then a second event, run on this rather than beside it
 
 ## Licence
 
