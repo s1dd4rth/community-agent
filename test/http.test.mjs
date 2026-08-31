@@ -202,3 +202,73 @@ test('the feedback summary screen is served and needs a token for its data', asy
   assert.equal(page.status, isBuilt() ? 200 : 501)
   assert.equal((await handle(new Request('http://x/api/feedback/summary'))).status, 401)
 })
+
+// ── HEAD ─────────────────────────────────────────────────────────────────────
+
+test('HEAD is answered the way GET is answered', async () => {
+  // Every path here used to answer HEAD with 404: nothing matched on the method
+  // and no fallback claimed it. Invisible from a browser, which only sends GET,
+  // and the default for uptime monitors, link checkers and crawlers deciding
+  // whether a URL is worth fetching.
+  for (const p of ['/api/signing-key', '/definitely-not-a-route']) {
+    const g = await handle(req(p))
+    const h = await handle(req(p, { method: 'HEAD' }))
+    assert.equal(h.status, g.status, `${p}: HEAD must mirror GET`)
+    assert.equal((await h.text()).length, 0, `${p}: HEAD must carry no body`)
+  }
+})
+
+test('a HEAD keeps the headers a GET would have sent', async () => {
+  // The point of a HEAD is the headers. Returning the right status with the
+  // wrong content-type would satisfy a naive test and nothing else.
+  const g = await handle(req('/api/signing-key'))
+  const h = await handle(req('/api/signing-key', { method: 'HEAD' }))
+  // The status is asserted here too, and not because it is also checked above.
+  // Without it this test passed against the broken router: a 404 and a 200 both
+  // answer application/json, so comparing only the content-type was true either
+  // way. A test that cannot fail is worse than no test, because it is counted.
+  assert.equal(h.status, 200)
+  assert.equal(h.headers.get('content-type'), g.headers.get('content-type'))
+})
+
+test('the internal HEAD marker never reaches a client', async () => {
+  // A HEAD is served by running the GET path with a marker header set, so a
+  // handler that must not count a monitor's ping can tell. That marker is an
+  // implementation detail and must not leak out.
+  const h = await handle(req('/api/signing-key', { method: 'HEAD' }))
+  assert.ok(!h.headers.has('x-head-request'))
+})
+
+// ── credentials ──────────────────────────────────────────────────────────────
+
+test('a wrong token is refused even when the event tables do not exist', async () => {
+  // principal() checks the admin token, then looks up station and judge
+  // credentials — against tables that only exist for an event being run.
+  // bin/setup.mjs will not create them without an event config, so on a
+  // site-only deployment those lookups threw and every wrong token became a
+  // 500. A bad token is a 401.
+  _setDbForTests(() => { throw new Error('relation "stations" does not exist') })
+  try {
+    const r = await handle(req('/api/ops', { token: 'not-the-admin-token' }))
+    assert.equal(r.status, 401, 'a bad token is unauthorized, not a server fault')
+  } finally { _resetForTests() }
+})
+
+test('a database that is genuinely down still refuses rather than admitting', async () => {
+  // Failing CLOSED is the only safe direction: a credential we cannot confirm
+  // is one we do not honour. The opposite mistake grants access during an
+  // outage, which is when nobody is watching.
+  _setDbForTests(() => { throw new Error('connection terminated unexpectedly') })
+  try {
+    const r = await handle(req('/api/ops', { token: 'some-station-token' }))
+    assert.equal(r.status, 401)
+  } finally { _resetForTests() }
+})
+
+test('and the admin token still works, since it never touches the database', async () => {
+  _setDbForTests(() => { throw new Error('relation "stations" does not exist') })
+  try {
+    const r = await handle(req('/api/ops', { token: process.env.ADMIN_TOKEN }))
+    assert.notEqual(r.status, 401, 'the admin check is a string compare, not a query')
+  } finally { _resetForTests() }
+})
