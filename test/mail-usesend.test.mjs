@@ -11,7 +11,7 @@ const reply = (status, body, hdrs = {}) => ({
   text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
 })
 const ctx = (fetchImpl, extra = {}) => ({ apiKey: 'us_test', fetchImpl, sleep: async () => {}, ...extra })
-const msg = { to: ['a@b.c'], from: 'The Product Space <hello@theproductspace.org>', subject: 's', text: 't' }
+const msg = { to: ['a@b.c'], from: 'Riverside Makers <hello@example.org>', subject: 's', text: 't' }
 
 // ── where it sends, and with what ────────────────────────────────────────────
 
@@ -28,9 +28,9 @@ test('a self-hosted base URL is honoured, trailing slash and all', async () => {
   let url = null
   await usesend.send(msg, ctx(
     async (u) => { url = u; return reply(200, { emailId: 'e_1' }) },
-    { baseUrl: 'https://mail.theproductspace.org/' },
+    { baseUrl: 'https://mail.example.org/' },
   ))
-  assert.equal(url, 'https://mail.theproductspace.org/api/v1/emails')
+  assert.equal(url, 'https://mail.example.org/api/v1/emails')
 })
 
 test('authenticates with a bearer token', async () => {
@@ -45,13 +45,13 @@ test('sends the fields useSend actually names', async () => {
   // the schema ignores the unknown key and the reply address is simply absent.
   let body = null
   await usesend.send(
-    { ...msg, replyTo: 'hello@theproductspace.org', cc: ['c@d.e'] },
+    { ...msg, replyTo: 'hello@example.org', cc: ['c@d.e'] },
     ctx(async (_u, i) => { body = JSON.parse(i.body); return reply(200, { emailId: 'e_1' }) }),
   )
-  assert.equal(body.replyTo, 'hello@theproductspace.org')
+  assert.equal(body.replyTo, 'hello@example.org')
   assert.deepEqual(body.to, ['a@b.c'])
   assert.deepEqual(body.cc, ['c@d.e'])
-  assert.equal(body.from, 'The Product Space <hello@theproductspace.org>')
+  assert.equal(body.from, 'Riverside Makers <hello@example.org>')
   assert.equal(body.subject, 's')
   assert.equal(body.text, 't')
   assert.ok(!('html' in body), 'an absent body part is omitted, not sent as null — the schema rejects a null')
@@ -86,7 +86,7 @@ test('a 200 with no emailId is a failure, not a send', async () => {
 // ── how it fails ─────────────────────────────────────────────────────────────
 
 test('the error code and message are surfaced, not the raw blob', async () => {
-  const err = { error: { code: 'BAD_REQUEST', message: 'Domain theproductspace.org is not verified' } }
+  const err = { error: { code: 'BAD_REQUEST', message: 'Domain example.org is not verified' } }
   await assert.rejects(
     () => usesend.send(msg, ctx(async () => reply(400, err))),
     (e) => /BAD_REQUEST/.test(e.message) && /is not verified/.test(e.message),

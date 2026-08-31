@@ -48,7 +48,7 @@ test('a near miss on a known domain is caught', () => {
 test('it never guesses at a domain it does not know', () => {
   // A company address is not a typo. Suggesting one would be worse than silence
   // because it has no idea what that company's domain should be.
-  for (const e of ['a@gmail.com', 'a@kissflow.com', 'a@zoho.com', 'a@theproductspace.org',
+  for (const e of ['a@gmail.com', 'a@kissflow.com', 'a@zoho.com', 'a@example.org',
     'a@equalexperts.com', 'a@zeda.io']) {
     assert.equal(suggest(e), null, `invented a correction for ${e}`)
   }
