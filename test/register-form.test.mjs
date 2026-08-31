@@ -1,0 +1,148 @@
+import { test, before, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { PGlite } from '@electric-sql/pglite'
+import { _setDbForTests } from '../lib/db.js'
+import { ensureSchema } from '../lib/schema.js'
+
+process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+const { handle } = await import('../lib/http/app.js')
+const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
+
+const SLUG = 'making-things-people-keep'
+const ORIGIN = 'https://example.org'
+
+let pg
+before(async () => {
+  pg = new PGlite()
+  _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, s, i) => a + s + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await pg.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await pg.query(text, vals)).rows
+  })
+  await ensureSchema()
+})
+beforeEach(() => _resetLimitsForTests())
+
+const GET = (p) => handle(new Request(ORIGIN + p))
+const submit = (fields, headers = {}) => {
+  const body = new URLSearchParams(fields)
+  return handle(new Request(`${ORIGIN}/events/${SLUG}`, {
+    method: 'POST', body,
+    headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+  }))
+}
+const rows = async (q) => (await pg.query(q)).rows
+
+test('the form works without JavaScript at all', async () => {
+  // The one control on the site where failure costs a person their seat. A
+  // fetch() handler is one bundle error away from a button that looks fine and
+  // does nothing; a form element cannot fail that way.
+  const page = await (await GET(`/events/${SLUG}`)).text()
+  assert.match(page, /<form class="register" method="post"/)
+  assert.match(page, /name="email"/)
+  assert.doesNotMatch(page, /<script(?![^>]*ld\+json)/, 'no JavaScript on the page at all')
+})
+
+test('a registration lands, and the browser is redirected away from the POST', async () => {
+  const r = await submit({ name: 'Asha', email: 'asha@example.org' }, { 'x-forwarded-for': '1.1.1.1' })
+  // POST-then-redirect: a rendered POST leaves the submission in history, and
+  // the person who refreshes is usually the one who was not sure it worked.
+  assert.equal(r.status, 303)
+  assert.match(r.headers.get('location'), /^\/events\/.*\?r=ok#register$/)
+
+  const [row] = await rows("select name, email, event_slug from registrations where email='asha@example.org'")
+  assert.equal(row.name, 'Asha')
+  assert.equal(row.event_slug, SLUG)
+})
+
+test('the outcome is shown after the redirect', async () => {
+  const page = await (await GET(`/events/${SLUG}?r=ok`)).text()
+  assert.match(page, /You are registered/)
+  assert.doesNotMatch(page, /<form class="register"/, 'the form is replaced, not repeated')
+})
+
+test('a second submission is not an error and not a second row', async () => {
+  // Somebody who clicks twice has not done anything wrong and must not be told
+  // they have.
+  const r = await submit({ name: 'Asha', email: 'ASHA@example.org' }, { 'x-forwarded-for': '2.2.2.2' })
+  assert.match(r.headers.get('location'), /r=already/)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where lower(email)='asha@example.org'")
+  assert.equal(n, 1, 'still one row — matched case-insensitively')
+
+  assert.match(await (await GET(`/events/${SLUG}?r=already`)).text(), /already registered/)
+})
+
+test('the honeypot is answered like a success, not like a failure', async () => {
+  // Telling a bot which check it failed is how the next version of it stops
+  // failing that check.
+  const r = await submit({ name: 'Bot', email: 'bot@example.org', website: 'http://spam' }, { 'x-forwarded-for': '3.3.3.3' })
+  assert.equal(r.status, 303)
+  assert.match(r.headers.get('location'), /r=ok/)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where email='bot@example.org'")
+  assert.equal(n, 0, 'nothing was recorded')
+})
+
+test('the honeypot is off-screen, never display:none', async () => {
+  // Several bots skip anything display-none, so hiding it that way advertises
+  // the trap.
+  const page = await (await GET(`/events/${SLUG}`)).text()
+  assert.match(page, /class="trap"/)
+  assert.match(page, /\.trap\{position:absolute;left:-9999px/)
+  assert.doesNotMatch(page, /\.trap\{[^}]*display:none/)
+})
+
+test('a blank or malformed submission comes back saying which', async () => {
+  for (const [fields, code] of [
+    [{ name: '', email: 'x@example.org' }, 'name_and_email_required'],
+    [{ name: 'X', email: '' }, 'name_and_email_required'],
+    [{ name: 'X', email: 'not-an-address' }, 'bad_email'],
+  ]) {
+    const r = await submit(fields, { 'x-forwarded-for': '4.4.4.4' })
+    assert.match(r.headers.get('location'), new RegExp(`e=${code}`), JSON.stringify(fields))
+  }
+  const page = await (await GET(`/events/${SLUG}?r=error&e=bad_email&name=X&email=nope`)).text()
+  assert.match(page, /does not look right/)
+  // What they typed is given back, so nobody retypes their name to fix a typo
+  // in their address.
+  assert.match(page, /value="X"/)
+})
+
+test('too many attempts from one place are slowed, and told so', async () => {
+  const ip = { 'x-forwarded-for': '5.5.5.5' }
+  const seen = []
+  for (let i = 0; i < 7; i++) {
+    const r = await submit({ name: `P${i}`, email: `p${i}@example.org` }, ip)
+    seen.push(r.headers.get('location'))
+  }
+  assert.ok(seen.some((l) => /e=too_many/.test(l)), 'the run was limited')
+  assert.ok(!/e=too_many/.test(seen[0]), 'the first attempt was not')
+})
+
+test('a query string cannot write markup into the page', async () => {
+  // Everything after the redirect came from a stranger's URL. The outcome is a
+  // lookup key into a fixed set; the echoed values go through esc().
+  const XSS = encodeURIComponent('"><script>alert(1)</script>')
+  const page = await (await GET(`/events/${SLUG}?r=error&e=${XSS}&name=${XSS}&email=${XSS}`)).text()
+  assert.doesNotMatch(page, /<script>alert\(1\)<\/script>/)
+  assert.match(page, /&lt;script&gt;/)
+  // An unrecognised error code shows the generic message rather than itself.
+  assert.match(page, /Something broke at our end/)
+})
+
+test('registering for an event that does not exist is refused', async () => {
+  const r = await handle(new Request(`${ORIGIN}/events/no-such-event`, {
+    method: 'POST',
+    body: new URLSearchParams({ name: 'X', email: 'x@example.org' }),
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+  }))
+  // Not claimed by the registration handler, so it falls through and 404s
+  // rather than recording somebody under an event nobody is running.
+  assert.equal(r.status, 404)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where event_slug='no-such-event'")
+  assert.equal(n, 0)
+})
+
+test('a past event shows no form, because there is nothing to register for', async () => {
+  const page = await (await GET('/events/what-testing-is-for')).text()
+  assert.doesNotMatch(page, /<form class="register"/)
+})

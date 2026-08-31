@@ -12,6 +12,80 @@ export default {
     site: 'https://example.org',
   },
 
+  // ── the community around the event ────────────────────────────────────────
+  //
+  // OPTIONAL, AND THE PLATFORM RUNS WITHOUT IT. Leave `site` out entirely and
+  // this is a hackathon tool, exactly as before. Fill it in and the same
+  // instance also serves public pages: a front page, an archive of everything
+  // you have run, and a page per gathering that people can register on.
+  //
+  // Every field below is optional except an event's slug, title and date.
+  // Present renders, absent leaves no trace — no empty heading, no "TBC", no
+  // label with nothing after it. The archive of a real community is mostly
+  // gaps, and a page that admits that reads better than one that pads.
+  site: {
+    name: 'Riverside Makers',
+    tagline: 'Turn up, show something, argue about it.',
+    description:
+      'A community in Your City for people who build things: developers, designers, '
+      + 'testers and founders. We meet monthly to show work and disagree usefully.',
+    // One canonical host, stated once. Everything absolute reads it.
+    url: 'https://example.org',
+    city: 'Your City',
+    subscribeUrl: 'https://groups.example.org/riverside-makers',
+
+    // Newest first is not required — the reader sorts them.
+    events: [
+      {
+        // Upcoming: this one carries a registration form, because it has not
+        // happened yet and there is no external registrationUrl.
+        slug: 'making-things-people-keep',
+        title: 'Making things people keep',
+        start: '2027-04-18',
+        time: '18:30',
+        format: 'meetup',
+        attendance: 'offline',
+        venue: 'The Old Library',
+        city: 'Your City',
+        speakers: [{ name: 'C. Speaker', role: 'Designer', url: 'https://example.org/c' }],
+        before: [
+          'Most software is abandoned within a year of being finished.',
+          'We will look at three things that were not, and ask what they had in common.',
+        ],
+        agenda: [
+          { time: '18:30', what: 'Doors, and something to eat' },
+          { time: '19:00', what: 'The talk' },
+          { time: '19:45', what: 'Arguing about the talk' },
+        ],
+      },
+      {
+        // Past, and written up. `after` is the half people link to and the half
+        // that usually never gets written.
+        slug: 'what-testing-is-for',
+        title: 'What testing is actually for',
+        start: '2026-02-21',
+        format: 'webinar',
+        attendance: 'online',
+        recording: 'dQw4w9WgXcQ',
+        speakers: [{ name: 'D. Speaker' }],
+        before: ['A session on why most test suites measure the wrong thing.'],
+        after: [
+          'The room split on whether coverage is ever worth reporting.',
+          'What held up: a test nobody has seen fail is a guess about what the code does.',
+        ],
+      },
+      {
+        // A title and a date is a complete event. Most of an archive looks
+        // like this, and it should not be made to look like more.
+        slug: 'first-gathering',
+        title: 'The first one',
+        start: '2026-01-17',
+        format: 'meetup',
+        city: 'Your City',
+      },
+    ],
+  },
+
   // Teams pick one. Awards are decided inside a track, so a small track is not
   // competing with a large one.
   tracks: [
