@@ -22,8 +22,8 @@ import { loadEnv } from '../lib/env.js'
 loadEnv()
 
 import { db } from '../lib/db.js'
-import { ensureAudience, listContacts, addContact, splitName, listAudiences } from '../lib/mail/contacts.js'
-import { optOut, countOptOuts } from '../lib/optouts.js'
+import { ensureAudience, listContacts, addContact, splitName, listAudiences, pushable } from '../lib/mail/contacts.js'
+import { optOut, countOptOuts, optedOut } from '../lib/optouts.js'
 import { loadSiteConfig } from '../lib/config.js'
 
 const WRITE = process.argv.includes('--write')
@@ -62,18 +62,36 @@ const people = await sql`
   from registrations where email <> '' group by 1 order by 1`
 console.log(`${people.length} distinct people in the database`)
 
+// Read BEFORE either path branches, so the dry run and the real run answer the
+// same question. A dry run that reports a different number from the one --write
+// then acts on is worse than no dry run: it is the number somebody approves.
+//
+// optedOut() throws rather than returning an empty set when the table cannot be
+// read, and that is load-bearing here. An empty set would read as "nobody has
+// opted out" and push every one of them.
+const blocked = await optedOut()
+console.log(`${blocked.size} of them have opted out and will not be pushed`)
+
 if (!WRITE) {
   const existing = audiences.find((a) => a.name === AUDIENCE)
   console.log(`\nWOULD ensure audience "${AUDIENCE}" ${existing ? `(exists, id ${existing.id})` : '(would be created)'}`)
   if (existing) {
     const contacts = await listContacts(existing.id, ctx)
     const known = new Set(contacts.map((c) => c.email))
-    const toAdd = people.filter((p) => !known.has(p.email))
+    const { add, suppressed } = pushable(people, { known, blocked })
+    // Counted against what Resend already says, not against everybody who has
+    // ever unsubscribed: the ones already sitting in the audience are not about
+    // to be pushed anywhere, so naming them here would inflate the number that
+    // matters — how many this run would have wrongly resubscribed.
     const unsub = contacts.filter((c) => c.unsubscribed)
-    console.log(`WOULD add ${toAdd.length} contact(s); ${people.length - toAdd.length} already there`)
+    console.log(`WOULD add ${add.length} contact(s) of ${people.length}; `
+      + `${people.length - add.length - suppressed.length} already there, `
+      + `${suppressed.length} held back as opted out`)
     console.log(`WOULD record ${unsub.length} unsubscribe(s) locally`)
   } else {
-    console.log(`WOULD add ${people.length} contact(s)`)
+    const { add, suppressed } = pushable(people, { known: new Set(), blocked })
+    console.log(`WOULD add ${add.length} contact(s) of ${people.length}, `
+      + `${suppressed.length} held back as opted out`)
   }
   console.log('\nDry run. Nothing was written, here or at Resend. Pass --write to apply.')
   process.exit(0)
@@ -86,10 +104,13 @@ const contacts = await listContacts(audience.id, ctx)
 const known = new Set(contacts.map((c) => c.email))
 
 // ── out: people this database knows, that Resend does not ────────────────────
+// Minus anybody who has opted out. See pushable(): they are absent from the
+// audience precisely BECAUSE they left, so "not known there" is the one test
+// that must not be read as "safe to add".
+const { add: toAdd, suppressed } = pushable(people, { known, blocked })
 let added = 0
 const failed = []
-for (const p of people) {
-  if (known.has(p.email)) continue
+for (const p of toAdd) {
   const { firstName, lastName } = splitName(p.name)
   try {
     const r = await addContact(audience.id, { email: p.email, firstName, lastName }, ctx)
@@ -109,7 +130,8 @@ for (const c of contacts) {
   recorded += 1
 }
 
-console.log(`\nadded ${added} contact(s) to Resend`)
+console.log(`\nadded ${added} contact(s) to Resend of ${toAdd.length} attempted`)
+console.log(`held back ${suppressed.length} who have opted out`)
 console.log(`recorded ${recorded} unsubscribe(s) locally — ${await countOptOuts()} people opted out in total`)
 if (failed.length) {
   console.log(`\nFAILED ${failed.length}:`)

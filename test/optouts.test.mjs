@@ -12,7 +12,7 @@ import { ensureSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { optOut, optedOut, partition, countOptOuts } from '../lib/optouts.js'
 import { send, sendBatch } from '../lib/mail/index.js'
-import { splitName } from '../lib/mail/contacts.js'
+import { splitName, pushable } from '../lib/mail/contacts.js'
 
 process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
@@ -127,6 +127,77 @@ test('a batch has NO transactional escape hatch', async () => {
 })
 
 // ── the Resend side ──────────────────────────────────────────────────────────
+
+// ── pushing people INTO an audience ──────────────────────────────────────────
+//
+// The direction that can undo every other test in this file. Somebody who
+// unsubscribed here is NOT in the provider's audience — that is what leaving
+// means — so the naive test, "add everybody the audience does not have", picks
+// out exactly the people who left and puts them back, as subscribed contacts.
+
+test('SOMEBODY WHO OPTED OUT IS NEVER PUSHED BACK INTO THE AUDIENCE', () => {
+  // The shape that matters: `gone` is absent from `known` for the one reason
+  // that must not be read as permission — they left.
+  const people = [
+    { email: 'here@example.org', name: 'Here' },
+    { email: 'gone@example.org', name: 'Gone' },
+  ]
+  const { add, suppressed } = pushable(people, {
+    known: new Set(),
+    blocked: new Set(['gone@example.org']),
+  })
+  assert.deepEqual(add.map((p) => p.email), ['here@example.org'])
+  assert.deepEqual(suppressed.map((p) => p.email), ['gone@example.org'])
+})
+
+test('the two reasons for not pushing somebody are counted separately', () => {
+  // "Already there" and "asked to be left alone" are not the same fact, and a
+  // single skipped count that merges them hides the one worth reading.
+  const people = [
+    { email: 'new@example.org' },
+    { email: 'already@example.org' },
+    { email: 'gone@example.org' },
+  ]
+  const { add, suppressed } = pushable(people, {
+    known: new Set(['already@example.org']),
+    blocked: new Set(['gone@example.org']),
+  })
+  assert.deepEqual(add.map((p) => p.email), ['new@example.org'])
+  assert.deepEqual(suppressed.map((p) => p.email), ['gone@example.org'])
+})
+
+test('an address is matched however it was capitalised or spaced', () => {
+  // optedOut() stores lowercase; a registration row may not be. Comparing them
+  // raw would let somebody who opted out as GONE@ be pushed back as gone@.
+  const { add, suppressed } = pushable([{ email: '  GONE@Example.org ' }], {
+    known: new Set(),
+    blocked: new Set(['gone@example.org']),
+  })
+  assert.deepEqual(add, [])
+  assert.equal(suppressed.length, 1)
+})
+
+test('an empty address is skipped rather than pushed as an empty contact', () => {
+  const { add, suppressed } = pushable([{ email: '' }, { email: null }], {
+    known: new Set(), blocked: new Set(),
+  })
+  assert.deepEqual(add, [])
+  assert.deepEqual(suppressed, [])
+})
+
+test('the opt-out set comes from the table, so the two agree', async () => {
+  // Ties the pure function to the real source. optedOut() throws rather than
+  // returning an empty set when the table cannot be read, which is what stops
+  // a wobbly database from being read as "nobody has opted out".
+  await optOut('left@example.org')
+  const blocked = await optedOut()
+  const { add, suppressed } = pushable(
+    [{ email: 'left@example.org' }, { email: 'stayed@example.org' }],
+    { known: new Set(), blocked },
+  )
+  assert.deepEqual(add.map((p) => p.email), ['stayed@example.org'])
+  assert.deepEqual(suppressed.map((p) => p.email), ['left@example.org'])
+})
 
 test('a name is split without inventing a surname', async () => {
   assert.deepEqual(splitName('Asha Kumar'), { firstName: 'Asha', lastName: 'Kumar' })
