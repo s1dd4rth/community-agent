@@ -12,7 +12,7 @@ import { ensureSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { optOut, optedOut, partition, countOptOuts } from '../lib/optouts.js'
 import { send, sendBatch } from '../lib/mail/index.js'
-import { splitName, pushable } from '../lib/mail/contacts.js'
+import { splitName, pushable, listContacts, listAudiences } from '../lib/mail/contacts.js'
 
 process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
@@ -197,6 +197,74 @@ test('the opt-out set comes from the table, so the two agree', async () => {
   )
   assert.deepEqual(add.map((p) => p.email), ['stayed@example.org'])
   assert.deepEqual(suppressed.map((p) => p.email), ['left@example.org'])
+})
+
+// ── reading a list that does not fit in one response ─────────────────────────
+//
+// Resend pages these with limit/after and says `has_more`. Taking only the
+// first page fails in both directions at once and raises nothing: the request
+// succeeded, the answer was just partial.
+
+const page = (body) => ({
+  status: 200, ok: true,
+  json: async () => body,
+  text: async () => JSON.stringify(body),
+})
+
+test('EVERY page of contacts is read, not just the first', async () => {
+  // The one that matters: `gone@` is on page two. Stopping at page one means
+  // their unsubscribe is never brought back and this platform keeps writing.
+  const seen = []
+  const fetchImpl = async (url) => {
+    seen.push(url)
+    if (!url.includes('after=')) {
+      return page({ has_more: true, data: [{ id: 'c1', email: 'here@example.org', unsubscribed: false }] })
+    }
+    return page({ has_more: false, data: [{ id: 'c2', email: 'GONE@example.org', unsubscribed: true }] })
+  }
+  const contacts = await listContacts('aud_1', { apiKey: 'k', fetchImpl })
+  assert.equal(contacts.length, 2, 'both pages should be read')
+  assert.deepEqual(contacts.map((c) => c.email), ['here@example.org', 'gone@example.org'])
+  assert.equal(contacts[1].unsubscribed, true)
+  assert.equal(seen.length, 2)
+  assert.match(seen[1], /after=c1/, 'the second request pages from the last id of the first')
+})
+
+test('audiences page the same way', async () => {
+  const fetchImpl = async (url) => (url.includes('after=')
+    ? page({ has_more: false, data: [{ id: 'a2', name: 'Two' }] })
+    : page({ has_more: true, data: [{ id: 'a1', name: 'One' }] }))
+  const out = await listAudiences({ apiKey: 'k', fetchImpl })
+  assert.deepEqual(out.map((a) => a.name), ['One', 'Two'])
+})
+
+test('a has_more that never turns false throws rather than returning a partial list', async () => {
+  // Refusing to hand back a list the caller would read as complete. Giving up
+  // is a fine thing to do and a terrible thing to do silently.
+  let n = 0
+  const fetchImpl = async () => { n += 1; return page({ has_more: true, data: [{ id: `c${n}` }] }) }
+  await assert.rejects(
+    () => listContacts('aud_1', { apiKey: 'k', fetchImpl }),
+    /refusing to treat a partial list as complete/,
+  )
+})
+
+test('a page with no id to continue from stops instead of looping for ever', async () => {
+  const fetchImpl = async () => page({ has_more: true, data: [{ email: 'x@example.org' }] })
+  const out = await listContacts('aud_1', { apiKey: 'k', fetchImpl })
+  assert.equal(out.length, 1)
+})
+
+// ── recorded now, or already on file ─────────────────────────────────────────
+
+test('optOut says whether it actually recorded anything', async () => {
+  // Both are successes. Counting them the same is how a run that changed
+  // nothing reports "recorded 37 unsubscribes" — true of nothing that happened.
+  const first = await optOut('twice@example.org')
+  assert.equal(first.created, true)
+  const second = await optOut('twice@example.org')
+  assert.equal(second.created, false, 'the second is already on file, not a new decision')
+  assert.equal(second.email, 'twice@example.org')
 })
 
 test('a name is split without inventing a surname', async () => {

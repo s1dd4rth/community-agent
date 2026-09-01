@@ -123,17 +123,43 @@ for (const p of toAdd) {
 }
 
 // ── in: decisions made at Resend, brought back here ──────────────────────────
+//
+// NEW opt-outs are counted apart from ones already on file. optOut is
+// idempotent, so counting every unsubscribed contact printed "recorded 37" on
+// a second run that changed nothing — a true number describing an event that
+// did not happen, which is the shape of report this codebase exists to refuse.
+//
+// And each one is attempted separately. A bare await here meant the first
+// failure threw out of the script, past the summary, so a run that had already
+// added ninety contacts reported none of them: the work was done and the
+// record of it was lost on the way to the screen.
 let recorded = 0
+let alreadyKnown = 0
+const optOutFailed = []
 for (const c of contacts) {
   if (!c.unsubscribed) continue
-  await optOut(c.email, { source: 'resend', note: `audience ${audience.name}` })
-  recorded += 1
+  try {
+    const { created } = await optOut(c.email, { source: 'resend', note: `audience ${audience.name}` })
+    if (created) recorded += 1
+    else alreadyKnown += 1
+  } catch (e) {
+    optOutFailed.push({ email: c.email, why: e.message })
+  }
 }
 
 console.log(`\nadded ${added} contact(s) to Resend of ${toAdd.length} attempted`)
 console.log(`held back ${suppressed.length} who have opted out`)
-console.log(`recorded ${recorded} unsubscribe(s) locally — ${await countOptOuts()} people opted out in total`)
+console.log(`recorded ${recorded} NEW unsubscribe(s) locally; ${alreadyKnown} already on file`
+  + ` — ${await countOptOuts()} people opted out in total`)
 if (failed.length) {
-  console.log(`\nFAILED ${failed.length}:`)
+  console.log(`\nFAILED to add ${failed.length}:`)
   for (const f of failed) console.log(`   ${f.email} — ${f.why}`)
+}
+// Louder than the add failures, because this is the direction that protects
+// somebody: an unsubscribe we did not manage to write down is one this platform
+// will keep writing to until the next successful run.
+if (optOutFailed.length) {
+  console.log(`\nFAILED to record ${optOutFailed.length} unsubscribe(s) — these people are NOT yet suppressed here:`)
+  for (const f of optOutFailed) console.log(`   ${f.email} — ${f.why}`)
+  process.exitCode = 1
 }
