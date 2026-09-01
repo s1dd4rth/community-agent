@@ -1,0 +1,17 @@
+subject: You're registered — {{ event.title }}
+Hi {{ person.name }},
+
+You are registered for {{ event.title }}, on {{ event.when }}.
+
+{{ event.where }}
+
+Nothing else is needed. There is no ticket and no code to bring — your name is
+on the list at the door.
+
+If you find you cannot make it, replying to this message is enough. Knowing in
+advance means somebody else can have the seat, and it means we are not holding
+a chair for you.
+
+{{ event.url }}
+
+{{ site.name }}
