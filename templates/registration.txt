@@ -15,3 +15,7 @@ a chair for you.
 {{ event.url }}
 
 {{ site.name }}
+
+--
+You are getting this because you registered. To stop hearing about future
+gatherings: {{ unsubscribe }}
