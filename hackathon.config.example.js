@@ -34,6 +34,18 @@ export default {
     city: 'Your City',
     subscribeUrl: 'https://groups.example.org/riverside-makers',
 
+    // The mail providers the registration form measures a typo against, so it
+    // can ask "did you mean gmail.com?" about a gmial.com. Leave it out and it
+    // uses a built-in list, which is one community's demographics — sensible
+    // for them, wrong for a cohort whose registrants are mostly somewhere else.
+    //
+    // If you set it, include the REAL domains that sit one edit from another in
+    // your list, or those people get corrected out of their own address: that
+    // is exactly why the default carries both mail.com and gmail.com. An empty
+    // array turns the suggestion off entirely, which is a fine answer if you
+    // would rather never guess.
+    // emailDomains: ['gmail.com', 'naver.com', 'daum.net', 'kakao.com'],
+
     // Newest first is not required — the reader sorts them.
     events: [
       {

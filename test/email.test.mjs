@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shape, suggest, deliverable } from '../lib/email.js'
+import { shape, suggest, deliverable, COMMON } from '../lib/email.js'
 
 const withMx = { resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] }
 const noMxButA = { resolveMx: async () => [], resolve4: async () => ['1.2.3.4'] }
@@ -89,4 +89,58 @@ test('IT FAILS OPEN, ALWAYS', async () => {
 
 test('a working domain passes', async () => {
   assert.equal((await deliverable('a@b.com', { resolver: withMx })).ok, true)
+})
+
+test('BOTH LOOKUPS SHARE ONE DEADLINE, so the ceiling is the number given', async () => {
+  // They run in sequence. A timeout applied per lookup made the real ceiling
+  // twice what the argument names — 5s from a timeoutMs of 2500, on a request
+  // somebody is waiting on.
+  // The MX lookup has to SUCCEED slowly for the doubling to show. If it times
+  // out, deliverable returns there and the second lookup never runs — which is
+  // why a naive version of this test passes against the bug.
+  const slowThenHang = {
+    resolveMx: () => new Promise((r) => setTimeout(() => r([]), 100)),
+    resolve4: () => new Promise(() => {}),
+  }
+  const started = Date.now()
+  const r = await deliverable('a@b.com', { resolver: slowThenHang, timeoutMs: 150 })
+  const took = Date.now() - started
+  assert.equal(r.reason, 'timeout')
+  // Per-lookup timeouts would spend 100ms and then a fresh 150ms.
+  assert.ok(took < 200, `both lookups should share the 150ms budget, took ${took}ms`)
+})
+
+test('a settled lookup leaves no timer holding the process open', async () => {
+  // The timer used to be left running, so every call kept the event loop alive
+  // for the rest of the timeout. Invisible here — the resolver is stubbed and
+  // returns at once — and the reason a one-shot script sat idle after finishing.
+  // Node's own handle count is the only honest witness.
+  const before = process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length
+  for (let i = 0; i < 5; i++) await deliverable('a@b.com', { resolver: withMx, timeoutMs: 30_000 })
+  const after = process.getActiveResourcesInfo().filter((x) => x === 'Timeout').length
+  assert.equal(after, before, 'each call should clear its own timeout')
+})
+
+// ── whose providers ──────────────────────────────────────────────────────────
+
+test('the domain list can be replaced by a community with other providers', () => {
+  // The built-in list is one community's demographics. An adopter whose cohort
+  // is on naver.com gets no help from it and, worse, could see their own
+  // provider "corrected" into somebody else's.
+  const domains = ['naver.com', 'daum.net']
+  assert.equal(suggest('a@navor.com', { domains }), 'a@naver.com')
+  // gmail.com is not in THIS list, so nothing is suggested for a near miss on it.
+  assert.equal(suggest('a@gmial.com', { domains }), null)
+})
+
+test('an empty list suggests nothing rather than falling back to the default', () => {
+  // A deliberate way to switch the guess off. Falling back here would mean an
+  // operator who wrote `emailDomains: []` still got suggestions they had asked
+  // not to have.
+  assert.equal(suggest('a@gmial.com', { domains: [] }), null)
+})
+
+test('the default is still the default when nothing is passed', () => {
+  assert.equal(suggest('a@gmial.com'), 'a@gmail.com')
+  assert.ok(COMMON.includes('gmail.com'))
 })

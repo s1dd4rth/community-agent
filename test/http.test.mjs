@@ -9,6 +9,7 @@ import { _setDbForTests, _resetForTests } from '../lib/db.js'
 process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
 process.env.ADMIN_TOKEN = 'admin-token-for-tests-0000000000'
 const { handle } = await import('../lib/http/app.js')
+const { isHead, route, json } = await import('../lib/http/router.js')
 
 const req = (path, { method = 'GET', token, body } = {}) =>
   new Request('http://x' + path, {
@@ -232,11 +233,31 @@ test('a HEAD keeps the headers a GET would have sent', async () => {
 })
 
 test('the internal HEAD marker never reaches a client', async () => {
-  // A HEAD is served by running the GET path with a marker header set, so a
-  // handler that must not count a monitor's ping can tell. That marker is an
-  // implementation detail and must not leak out.
+  // A HEAD is served by running the GET path and remembering the request it
+  // made, so a handler that must not count a monitor's ping can tell. Nothing
+  // about that should be visible from outside.
   const h = await handle(req('/api/signing-key', { method: 'HEAD' }))
   assert.ok(!h.headers.has('x-head-request'))
+})
+
+test('A CLIENT CANNOT CLAIM TO BE A HEAD BY SETTING A HEADER', async () => {
+  // isHead() used to read `x-head-request` off the incoming request, which
+  // meant anybody could send that header on an ordinary GET and be treated as
+  // a monitor — opting themselves out of whatever the flag is used to skip.
+  // It is in-process identity now, and a header cannot reach it.
+  const spoofed = new Request('http://x/api/signing-key', {
+    method: 'GET',
+    headers: { 'x-head-request': '1' },
+  })
+  assert.equal(isHead(spoofed), false, 'a header must not make a request look synthetic')
+
+  // And the real thing still answers true, or the flag would be useless.
+  let sawSynthetic = null
+  route('GET', '/__head_probe', (request) => { sawSynthetic = isHead(request); return json({ ok: true }) })
+  await handle(req('/__head_probe'))
+  assert.equal(sawSynthetic, false, 'a genuine GET is not a HEAD')
+  await handle(req('/__head_probe', { method: 'HEAD' }))
+  assert.equal(sawSynthetic, true, 'the GET synthesised for a HEAD is recognised')
 })
 
 // ── credentials ──────────────────────────────────────────────────────────────
