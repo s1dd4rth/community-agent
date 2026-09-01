@@ -30,10 +30,25 @@ const WRITE = process.argv.includes('--write')
 // Named after the community, read from the config rather than written here.
 // It was hardcoded in two scripts, which is its own argument for deriving it
 // once: two copies of a constant are two chances to disagree.
-const { site: siteBlock } = await loadSiteConfig().catch(() => ({ site: {} }))
-const AUDIENCE = process.argv.includes('--audience')
+// loadSiteConfig RESOLVES WITH NULL when there is no config; it does not
+// reject. So the .catch() that used to be here never ran, and destructuring
+// straight off it threw before the script printed a single line. Optional
+// chaining is the guard that actually matches the contract.
+const cfg = await loadSiteConfig().catch(() => null)
+const named = process.argv.includes('--audience')
   ? process.argv[process.argv.indexOf('--audience') + 1]
-  : (siteBlock?.name || 'Community')
+  : cfg?.site?.name
+// SAY SO RATHER THAN QUIETLY PICKING ONE. Falling back to a generic name is not
+// a harmless default here: with --write it creates a SECOND audience and splits
+// the list, so half the community is somewhere the next broadcast will not look.
+// The failure is invisible in the output unless the output names it.
+if (!named) {
+  console.error('No community name: site.name is not in the config and --audience was not given.')
+  console.error('Set HACKATHON_CONFIG to your config file, or pass --audience "Your Community".')
+  console.error('Refusing to guess, because guessing here splits the list in two.')
+  process.exit(1)
+}
+const AUDIENCE = named
 
 const ctx = { apiKey: process.env.RESEND_API_KEY }
 if (!ctx.apiKey) {
