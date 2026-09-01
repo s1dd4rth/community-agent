@@ -136,6 +136,25 @@ test('the page keeps the fact of unsubscribing away from third parties', async (
   assert.doesNotMatch(body, /_vercel\/insights/, 'leaving a list should not be measured')
 })
 
+test('NO CACHE KEEPS A COPY OF WHO UNSUBSCRIBED', async () => {
+  // noindex keeps this out of a search engine and no-referrer keeps the address
+  // off the next site; neither says anything about the shared proxy in between.
+  // A 200 HTML response with somebody's address in the body and in the URL is
+  // exactly what a corporate gateway stores, and then "who left the list" sits
+  // in a file belonging to somebody else.
+  const get = await handle(new Request(SITE + '/unsubscribe' + params(link())))
+  assert.match(get.headers.get('cache-control') || '', /no-store/)
+
+  // The one-click reply too. It is a bare 200 a mail client asked for, and it
+  // still confirms an address by existing.
+  const oneClick = await handle(new Request(SITE + '/unsubscribe' + params(link()), {
+    method: 'POST',
+    body: 'List-Unsubscribe=One-Click',
+  }))
+  assert.equal(oneClick.status, 200)
+  assert.match(oneClick.headers.get('cache-control') || '', /no-store/)
+})
+
 test('unsubscribing twice is not an error', async () => {
   for (let i = 0; i < 2; i++) await handle(new Request(SITE + '/unsubscribe' + params(link()), { method: 'POST' }))
   assert.equal((await optedOut()).size, 1)
