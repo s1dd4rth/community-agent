@@ -1,5 +1,6 @@
 import { test, before, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { _setResolverForTests } from '../lib/email.js'
 import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
 import { ensureSchema } from '../lib/schema.js'
@@ -9,6 +10,16 @@ import { where, split, confirmRegistration } from '../lib/confirm.js'
 process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
+
+// Every domain resolves. What these tests exercise is the registration flow,
+// not DNS, and without this each submission makes a real MX lookup.
+//
+// NOT for speed — measured, that lookup is about 18ms and invisible next to
+// everything else this file does. It is for determinism: a suite that queries
+// the internet fails on a train, fails in a sandbox with no resolver, and
+// fails differently depending on whose DNS answers. Deliverability has its own
+// tests, with a resolver injected per case.
+_setResolverForTests({ resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] })
 const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
 
 const SLUG = 'making-things-people-keep'
