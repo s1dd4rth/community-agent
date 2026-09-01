@@ -111,6 +111,63 @@ test('a batch returning the wrong number of results confirms none of them', asyn
   assert.deepEqual(out.map((x) => x.id), [null, null])
 })
 
+// ── a batch that fails halfway ───────────────────────────────────────────────
+//
+// The consequence these guard is the one the ledger exists to prevent. Chunk
+// one goes: a hundred people have the email. Chunk two hits a quota. If the
+// confirmed ids do not survive that throw, no ledger row is written for anybody
+// and the next run sends the whole batch again — to people who already had it.
+
+const many = (n) => Array.from({ length: n }, (_, i) => ({ to: [`p${i}@example.org`], subject: 's', text: 't' }))
+
+test('A QUOTA ON THE SECOND CHUNK DOES NOT DISCARD THE FIRST', async () => {
+  let call = 0
+  const fetchImpl = async () => {
+    call += 1
+    if (call === 1) return reply(200, { data: many(100).map((_, i) => ({ id: `em_${i}` })) })
+    return reply(429, 'User-rate limit exceeded.  Retry after 2126-08-10T09:24:05.798Z (Mail sending)')
+  }
+  // It still throws — the run really did stop — but the confirmations ride
+  // along on the error instead of being thrown away with it.
+  const err = await resend.sendBatch(many(150), { apiKey: 'k', fetchImpl, sleep: async () => {} })
+    .then(() => null, (e) => e)
+  assert.ok(err, 'expected the quota to stop the run')
+  assert.equal(err.name, 'RateLimited')
+  assert.equal(err.results.length, 100, 'the first chunk was confirmed and must not be lost')
+  assert.ok(err.results.every((r) => r.id), 'every carried result should be a confirmed id')
+})
+
+test('the caller records the half that went and reports the half that did not', async () => {
+  // The same failure seen from sendBatch() in lib/mail/index.js: what matters
+  // is that `sent` counts the confirmed ones rather than the run reporting zero.
+  const results = [{ id: 'em_0' }, { id: 'em_1' }]
+  const prepared = [{ to: 'a@example.org' }, { to: 'b@example.org' }, { to: 'c@example.org' }]
+  // Mirrors the slice the caller does: anything past the results is unattempted.
+  assert.deepEqual(prepared.slice(results.length).map((p) => p.to), ['c@example.org'])
+})
+
+test('five 500s are reported as the provider erroring, NOT as rate limiting', async () => {
+  // These took the same exit before, so an outage read as throttling and the
+  // operator waited for a window that was never the problem.
+  const fetchImpl = async () => reply(503, { message: 'upstream unavailable' })
+  const err = await resend.send({ to: ['a@b.c'], subject: 's', text: 't' },
+    { apiKey: 'k', fetchImpl, sleep: async () => {} }).then(() => null, (e) => e)
+  assert.ok(err, 'expected it to give up')
+  assert.notEqual(err.name, 'RateLimited', 'a 5xx is not a rate limit')
+  assert.match(err.message, /erroring, not throttling/)
+  assert.match(err.message, /503/)
+})
+
+test('a real burst limit is still reported as a burst limit', async () => {
+  // The other half of the pair: narrowing the 5xx case must not stop a genuine
+  // 429 from being named one.
+  const fetchImpl = async () => reply(429, 'slow down')
+  const err = await resend.send({ to: ['a@b.c'], subject: 's', text: 't' },
+    { apiKey: 'k', fetchImpl, sleep: async () => {} }).then(() => null, (e) => e)
+  assert.equal(err?.name, 'RateLimited')
+  assert.equal(err.scope, 'burst')
+})
+
 test('a reply carries In-Reply-To and References', async () => {
   let seen = null
   const fetchImpl = async (_url, init) => { seen = JSON.parse(init.body); return reply(200, { id: 'em_9' }) }

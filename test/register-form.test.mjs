@@ -129,6 +129,32 @@ test('too many attempts from one place are slowed, and told so', async () => {
   assert.ok(!/e=too_many/.test(seen[0]), 'the first attempt was not')
 })
 
+test('THE LIMIT IS REACHED BEFORE THE DNS LOOKUP, NOT AFTER', async () => {
+  // The lookup is the one expensive thing in this handler, and it used to run
+  // for every submission including the ones already over the limit — so the
+  // limiter guarded everything except the work worth guarding. Counting
+  // resolver calls is the only way to see the difference: the redirect looked
+  // identical either way.
+  let lookups = 0
+  _setResolverForTests({
+    resolveMx: async () => { lookups += 1; return [{ exchange: 'mx.test', priority: 10 }] },
+  })
+  try {
+    const ip = { 'x-forwarded-for': '6.6.6.6' }
+    let limited = 0
+    for (let i = 0; i < 9; i++) {
+      const r = await submit({ name: `Q${i}`, email: `q${i}@example.org` }, ip)
+      if (/e=too_many/.test(r.headers.get('location'))) limited += 1
+    }
+    assert.ok(limited > 0, 'the run should have been limited')
+    // Every submission that was refused must have cost nothing to refuse.
+    assert.equal(lookups, 9 - limited,
+      `a rejected submission still resolved DNS (${lookups} lookups for ${9 - limited} accepted)`)
+  } finally {
+    _setResolverForTests({ resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] })
+  }
+})
+
 test('a query string cannot write markup into the page', async () => {
   // Everything after the redirect came from a stranger's URL. The outcome is a
   // lookup key into a fixed set; the echoed values go through esc().
