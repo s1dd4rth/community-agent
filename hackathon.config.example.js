@@ -34,6 +34,14 @@ export default {
     city: 'Your City',
     subscribeUrl: 'https://groups.example.org/riverside-makers',
 
+    // Which calendar day a page view is filed under, as a plain offset.
+    // Written out rather than derived from event.timezone: turning
+    // "Asia/Kolkata" into a number is a daylight-saving question, and this is
+    // not one — it is which day a row belongs to. Leave it out and the counter
+    // files by UTC, which puts the day boundary in the middle of the morning
+    // for anybody far enough east to notice.
+    // utcOffset: '+05:30',
+
     // The mail providers the registration form measures a typo against, so it
     // can ask "did you mean gmail.com?" about a gmial.com. Leave it out and it
     // uses a built-in list, which is one community's demographics — sensible
