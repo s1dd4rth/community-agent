@@ -35,6 +35,7 @@
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
     "mail:test": "node bin/send-test.mjs",
+    "key:check": "node bin/check-signing-key.mjs",
     "test": "node --import ./test/setup.mjs --test \"test/**/*.test.mjs\"",
     "build": "vite build",
     "dev:web": "vite",
