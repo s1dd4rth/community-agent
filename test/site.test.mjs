@@ -106,7 +106,7 @@ test('a bad recording does not take the event down with it', () => {
 
 test('a speaker can be a bare string, because that is what people type', () => {
   assert.deepEqual(ok({ ...GARDEN, speakers: ['C. Speaker'] }).speakers,
-    [{ name: 'C. Speaker', url: null, role: null }])
+    [{ name: 'C. Speaker', url: null, role: null, sameAs: [] }])
   // linkedin is accepted as an alias for url — it is what the field is in
   // practice on every page of the site this migrates.
   assert.equal(ok({ ...GARDEN, speakers: [{ name: 'K', linkedin: 'https://x' }] }).speakers[0].url, 'https://x')
@@ -212,4 +212,41 @@ test('a poster is kept as written, path or URL', () => {
   assert.equal(one({ slug: 'a', title: 'A', start: '2027-01-01', poster: '/posters/a.png' })
     .events[0].poster, '/posters/a.png')
   assert.equal(one({ slug: 'b', title: 'B', start: '2027-01-01' }).events[0].poster, null)
+})
+
+test('an organiser is read like a speaker, and keeps their other profiles', () => {
+  const { site } = readSite({
+    site: {
+      organisers: [
+        { name: 'Ada', role: 'Convenor', url: 'https://ada.example', sameAs: ['https://www.linkedin.com/in/ada'] },
+        'Grace',
+        { role: 'Treasurer' },
+      ],
+      events: [],
+    },
+  })
+
+  // Three in, two out: a person with no name is not a person.
+  assert.equal(site.organisers.length, 2)
+  assert.equal(site.organisers[0].name, 'Ada')
+  assert.equal(site.organisers[0].role, 'Convenor')
+  assert.equal(site.organisers[0].url, 'https://ada.example')
+  assert.deepEqual(site.organisers[0].sameAs, ['https://www.linkedin.com/in/ada'])
+
+  // A bare string is a name, the same shortcut a speaker gets, and it still
+  // arrives with the full shape so nothing downstream has to test for it.
+  assert.deepEqual(site.organisers[1], { name: 'Grace', url: null, role: null, sameAs: [] })
+})
+
+test('sameAs never invents entries, and survives being given nonsense', () => {
+  const { site } = readSite({
+    site: { organisers: [{ name: 'Ada' }, { name: 'Bo', sameAs: 'https://one.example' }, { name: 'Cy', sameAs: [null, '', 'https://ok.example'] }], events: [] },
+  })
+  // Absent is an empty list, not undefined: every caller can read .length.
+  assert.deepEqual(site.organisers[0].sameAs, [])
+  // A bare string is one profile, because that is what somebody types first.
+  assert.deepEqual(site.organisers[1].sameAs, ['https://one.example'])
+  // Blanks are dropped rather than emitted as empty strings, which would be a
+  // claim that this person is also the page at "".
+  assert.deepEqual(site.organisers[2].sameAs, ['https://ok.example'])
 })
