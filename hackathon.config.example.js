@@ -34,6 +34,24 @@ export default {
     city: 'Your City',
     subscribeUrl: 'https://groups.example.org/riverside-makers',
 
+    // The people who run this. A community is not an anonymous brand, and this
+    // is the fact that says so — on the homepage and on every event page, in
+    // structured data, so a search engine can tell that the name here and the
+    // profile elsewhere are one person rather than two.
+    //
+    // `url` is their own site. `sameAs` is every OTHER page that is also them:
+    // never repeat `url` there, and never list an employer, which would assert
+    // that the person and the company are the same entity.
+    organisers: [
+      {
+        name: 'Your Name',
+        role: 'Convenor',
+        url: 'https://your-own-site.example',
+        sameAs: ['https://www.linkedin.com/in/you'],
+      },
+      { name: 'A Co-organiser', role: 'Co-organizer', sameAs: ['https://www.linkedin.com/in/them'] },
+    ],
+
     // ISO 4217. Required before any event's price is published: "650" is a
     // different fact in rupees, dollars and yen, and structured data has
     // nowhere to put an amount with no unit. Without this, a price set on an

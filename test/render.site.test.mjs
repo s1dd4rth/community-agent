@@ -359,3 +359,67 @@ test('a price with no currency is not published as a bare number', () => {
   assert.doesNotMatch(page, /"offers"/)
   assert.doesNotMatch(page, /650/)
 })
+
+test('who runs this is stated on the homepage and on every event page', () => {
+  // WHY THIS IS STRUCTURED DATA AND NOT A LINK IN THE FOOTER.
+  //
+  // Organisers commonly run a second site of their own, and the obvious move is
+  // to template a link to it onto every event page. That is a link scheme: N
+  // identical cross-domain links between two properties the same person owns,
+  // placed for ranking rather than for a reader. It earns nothing and risks
+  // something.
+  //
+  // The legitimate version says the same true thing without a link. The
+  // organizer is an Organization whose members are named people, each carrying
+  // their own URL and profiles, so a crawler can resolve the person as one
+  // entity from ANY page it lands on. For an archive of events, the page
+  // somebody arrives on is almost never the homepage.
+  const withPeople = readSite({
+    site: {
+      name: 'Riverside Makers',
+      url: 'https://riverside.example',
+      organisers: [
+        { name: 'Ada', role: 'Convenor', url: 'https://ada.example', sameAs: ['https://www.linkedin.com/in/ada'] },
+        { name: 'Grace' },
+      ],
+      events: [{ slug: 'g', title: 'G', start: '2025-01-01' }],
+    },
+  }, '2026-08-27')
+
+  const eventLd = JSON.parse(eventPage(withPeople.events[0], withPeople.site)
+    .match(/application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+  const homeLd = JSON.parse(homePage(withPeople.events, withPeople.site)
+    .match(/application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+
+  for (const [where, org] of [['event', eventLd.organizer], ['home', homeLd]]) {
+    assert.equal(org.name, 'Riverside Makers', where)
+    assert.equal(org.member.length, 2, where)
+
+    // The Role carries what somebody does. A bare member: { Person } is valid
+    // schema and cannot say Convenor, which is the part worth asserting.
+    assert.equal(org.member[0]['@type'], 'OrganizationRole', where)
+    assert.equal(org.member[0].roleName, 'Convenor', where)
+    assert.equal(org.member[0].member.url, 'https://ada.example', where)
+    assert.deepEqual(org.member[0].member.sameAs, ['https://www.linkedin.com/in/ada'], where)
+
+    // No role is not an empty role: the person is stated directly rather than
+    // wrapped in a Role that names nothing.
+    assert.equal(org.member[1]['@type'], 'Person', where)
+    assert.equal(org.member[1].name, 'Grace', where)
+    assert.equal(org.member[1].sameAs, undefined, where)
+  }
+
+  // And it stays structured data: no visible link to the organiser's own site
+  // appears in the page body, which is the whole distinction being drawn.
+  const body = eventPage(withPeople.events[0], withPeople.site).split('application/ld+json')[1].split('</script>')[1]
+  assert.equal(body.includes('ada.example'), false)
+})
+
+test('a community that names no organisers says nothing about members', () => {
+  // An absent fact is absent, not an empty list. `member: []` asserts that this
+  // organisation demonstrably has no people in it.
+  const ld = JSON.parse(homePage(events, site).match(/application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+  assert.equal(ld.member, undefined)
+  const ev = JSON.parse(eventPage(events[0], site).match(/application\/ld\+json">([\s\S]*?)<\/script>/)[1])
+  assert.equal(ev.organizer.member, undefined)
+})
