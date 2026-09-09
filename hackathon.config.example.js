@@ -40,6 +40,16 @@ export default {
     // event is reported as a problem and dropped rather than guessed at.
     // currency: 'INR',
 
+    // The date THIS deployment's own mail path went live.
+    //
+    // Only for a community that migrated. Registrations older than this came
+    // from whatever ran the events before and never had a confirmation to
+    // send, so the dashboard's "was this person told?" panel would otherwise
+    // report every one of them as a failure — and a panel that reads 67 when
+    // the answer is 0 is a panel people stop reading. Leave it out if this
+    // instance has sent every message it ever owed.
+    // mailLiveFrom: '2027-01-15',
+
     // Which calendar day a page view is filed under, as a plain offset.
     // Written out rather than derived from event.timezone: turning
     // "Asia/Kolkata" into a number is a daylight-saving question, and this is
