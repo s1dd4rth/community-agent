@@ -301,3 +301,61 @@ test('an agenda with no clock time is still an agenda', () => {
   assert.equal(block.startDate, '2026-10-10', 'a date with no invented time on it')
   assert.match(eventPage(soon, UPCOMING.site), /01:15 – 01:30/)
 })
+
+// ── the poster, the card, and the price ──────────────────────────────────────
+
+const PRICED = readSite({
+  site: {
+    name: 'Riverside Makers', url: 'https://example.org', currency: 'INR',
+    events: [
+      { slug: 'paid', title: 'Paid', start: '2027-01-01', price: 650, poster: '/posters/paid.png' },
+      { slug: 'free', title: 'Free', start: '2027-01-02', price: 0 },
+      { slug: 'unsaid', title: 'Unsaid', start: '2027-01-03' },
+    ],
+  },
+}, '2026-08-25')
+const priced = (slug) => eventPage(PRICED.events.find((e) => e.slug === slug), PRICED.site)
+
+test('a poster becomes an absolute og:image', () => {
+  // Relative would resolve against nothing: a preview is built by a crawler or
+  // a chat client that has no idea what this page's origin was.
+  const page = priced('paid')
+  assert.match(page, /<meta property="og:image" content="https:\/\/example\.org\/posters\/paid\.png">/)
+  assert.match(page, /<meta name="twitter:image"/)
+})
+
+test('WITHOUT AN IMAGE THE CARD IS NOT A LARGE-IMAGE CARD', () => {
+  // This platform asked for summary_large_image unconditionally and had no
+  // field to fill it, so every shared link rendered as a large empty box with
+  // a title underneath. Claiming a picture you do not have is worse than
+  // claiming a smaller card.
+  const page = priced('unsaid')
+  assert.doesNotMatch(page, /og:image/)
+  assert.match(page, /<meta name="twitter:card" content="summary">/)
+  assert.match(priced('paid'), /<meta name="twitter:card" content="summary_large_image">/)
+})
+
+test('a price is on the page and in the structured data, free included', () => {
+  assert.match(priced('paid'), /INR 650/)
+  assert.match(priced('paid'), /"price":"650"/)
+  assert.match(priced('paid'), /"priceCurrency":"INR"/)
+  // The case a truthiness test would have dropped.
+  assert.match(priced('free'), /Free/)
+  assert.match(priced('free'), /"price":"0"/)
+})
+
+test('no price recorded publishes no offer at all', () => {
+  const page = priced('unsaid')
+  assert.doesNotMatch(page, /"offers"/, 'silence must not become "free"')
+  assert.doesNotMatch(page, /"priceCurrency"/)
+})
+
+test('a price with no currency is not published as a bare number', () => {
+  // "650" is a different fact in rupees, dollars and yen.
+  const noCur = readSite({
+    site: { name: 'X', url: 'https://example.org', events: [{ slug: 'p', title: 'P', start: '2027-01-01', price: 650 }] },
+  }, '2026-08-25')
+  const page = eventPage(noCur.events[0], noCur.site)
+  assert.doesNotMatch(page, /"offers"/)
+  assert.doesNotMatch(page, /650/)
+})

@@ -34,6 +34,12 @@ export default {
     city: 'Your City',
     subscribeUrl: 'https://groups.example.org/riverside-makers',
 
+    // ISO 4217. Required before any event's price is published: "650" is a
+    // different fact in rupees, dollars and yen, and structured data has
+    // nowhere to put an amount with no unit. Without this, a price set on an
+    // event is reported as a problem and dropped rather than guessed at.
+    // currency: 'INR',
+
     // Which calendar day a page view is filed under, as a plain offset.
     // Written out rather than derived from event.timezone: turning
     // "Asia/Kolkata" into a number is a daylight-saving question, and this is
@@ -68,6 +74,16 @@ export default {
         venue: 'The Old Library',
         city: 'Your City',
         speakers: [{ name: 'C. Speaker', role: 'Designer', url: 'https://example.org/c' }],
+
+        // What it costs, in whole units of site.currency. A NUMBER, so 0 means
+        // free and says so on the page; leaving it out means nobody has said,
+        // which is a different fact and is published as neither.
+        // price: 0,
+
+        // The poster. Becomes og:image, which is what a link to this page looks
+        // like everywhere it gets pasted. Without one the card degrades to a
+        // small preview rather than claiming a large image it does not have.
+        // poster: '/posters/making-things-people-keep.png',
         before: [
           'Most software is abandoned within a year of being finished.',
           'We will look at three things that were not, and ask what they had in common.',

@@ -176,3 +176,40 @@ test('the canonical url is stated once, without a trailing slash', () => {
     assert.equal(readSite({ site: { url: u } }).site.url, 'https://example.org')
   }
 })
+
+// ── what it costs ────────────────────────────────────────────────────────────
+
+test('FREE IS ZERO, AND ZERO IS NOT ABSENT', () => {
+  // The whole reason price is a number and every read of it uses `!= null`.
+  // A truthiness test drops 0, which is exactly the event most worth saying
+  // the price of — and it drops it silently, into the state that means
+  // "nobody told us".
+  const free = one({ slug: 'a', title: 'A', start: '2027-01-01', price: 0 }).events[0]
+  assert.equal(free.price, 0, 'free must survive as a stated price')
+
+  const paid = one({ slug: 'b', title: 'B', start: '2027-01-01', price: 650 }).events[0]
+  assert.equal(paid.price, 650)
+
+  const unsaid = one({ slug: 'c', title: 'C', start: '2027-01-01' }).events[0]
+  assert.equal(unsaid.price, null, 'no price recorded is not free')
+})
+
+test('a price that is not a number is reported rather than guessed at', () => {
+  const out = one({ slug: 'a', title: 'A', start: '2027-01-01', price: 'six hundred' })
+  assert.equal(out.events[0].price, null)
+  assert.ok(out.problems.some((p) => /price/.test(p)), 'and it says so')
+  // A negative price is not a discount, it is a typo.
+  assert.equal(one({ slug: 'b', title: 'B', start: '2027-01-01', price: -5 }).events[0].price, null)
+})
+
+test('a currency is three letters or it is nothing', () => {
+  assert.equal(readSite({ site: { currency: 'inr', events: [] } }).site.currency, 'INR')
+  assert.equal(readSite({ site: { currency: 'rupees', events: [] } }).site.currency, null)
+  assert.equal(readSite({ site: { events: [] } }).site.currency, null)
+})
+
+test('a poster is kept as written, path or URL', () => {
+  assert.equal(one({ slug: 'a', title: 'A', start: '2027-01-01', poster: '/posters/a.png' })
+    .events[0].poster, '/posters/a.png')
+  assert.equal(one({ slug: 'b', title: 'B', start: '2027-01-01' }).events[0].poster, null)
+})
