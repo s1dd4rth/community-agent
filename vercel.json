@@ -1,6 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
+  "routes": [
+    {
+      "src": "/((?!_vercel/).*)",
+      "dest": "/api"
+    }
+  ],
   "functions": {
     "api/index.js": {
       "includeFiles": "dist/**"
