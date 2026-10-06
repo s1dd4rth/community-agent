@@ -1,0 +1,53 @@
+// A community site built on the platform, with no hackathon behind it.
+//
+// A deployment can have a `site` block and no event, tracks or rubric. It used
+// to serve the platform's whole event day anyway — a sign-up form recording
+// people under no event, team pages, judging, the scanner. These pin what such
+// a deployment answers instead. The config is passed inline, the way a
+// serverless host carries one, so no file has to exist.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+
+process.env.HACKATHON_CONFIG_JSON = JSON.stringify({
+  site: {
+    name: 'Example Community',
+    url: 'https://community.example.org',
+    events: [{ slug: 'first-evening', title: 'A first evening', start: '2027-05-01', time: '18:30' }],
+  },
+})
+process.env.MAIL_PROVIDER = 'console'
+const { handle } = await import('../lib/http/app.js')
+const { hackathonConfigured } = await import('../lib/config.js')
+
+const ORIGIN = 'https://community.example.org'
+const GET = (path) => handle(new Request(ORIGIN + path, { redirect: 'manual' }))
+
+test('a site with no event, tracks or rubric is not running a hackathon, and knows it', async () => {
+  assert.equal(await hackathonConfigured(), false)
+})
+
+test('/register sends somebody to the events, which is where every form is', async () => {
+  const r = await GET('/register')
+  assert.equal(r.status, 302, 'temporary: it is only true while no hackathon is configured')
+  assert.equal(r.headers.get('location'), '/events')
+})
+
+test('every other hackathon screen is a real 404 with the site around it', async () => {
+  for (const p of ['/team', '/feedback', '/feedback/summary', '/judge', '/print', '/scan', '/ops']) {
+    const r = await GET(p)
+    assert.equal(r.status, 404, p)
+    const body = await r.text()
+    assert.match(body, /Example Community/, `${p} should be the site's own page, not the app shell`)
+    assert.doesNotMatch(body, /<div id="root">/, p)
+  }
+})
+
+test('a registration naming no event is refused rather than recorded under nothing', async () => {
+  const r = await handle(new Request(`${ORIGIN}/api/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Asha', email: 'asha@example.org' }),
+  }))
+  assert.equal(r.status, 400)
+  assert.equal((await r.json()).error, 'event_required')
+})

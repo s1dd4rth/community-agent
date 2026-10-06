@@ -517,7 +517,7 @@ export default function Scan() {
               <input
                 value={manual}
                 onChange={(e) => setManual(e.target.value)}
-                placeholder="Enter code e.g. T4G-0042"
+                placeholder="Enter code, e.g. ABC-0042"
                 aria-label="Enter a participant code by hand"
                 style={{
                   flex: 1, padding: 14, fontSize: 16, borderRadius: 10,
