@@ -5,8 +5,10 @@ You are registered for {{ event.title }}, on {{ event.when }}.
 
 {{ event.where }}
 
-Nothing else is needed. There is no ticket and no code to bring — your name is
-on the list at the door.
+Nothing else is needed. There is no ticket to bring — your name is on the list
+at the door.
+
+{{ pass }}
 
 If you find you cannot make it, replying to this message is enough. Knowing in
 advance means somebody else can have the seat, and it means we are not holding

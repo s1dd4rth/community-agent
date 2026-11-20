@@ -8,6 +8,7 @@ const Home = lazy(() => import('./pages/Home.jsx'))
 const NotFound = lazy(() => import('./pages/NotFound.jsx'))
 const Scan = lazy(() => import('./pages/Scan.jsx'))
 const Ops = lazy(() => import('./pages/Ops.jsx'))
+const CheckIn = lazy(() => import('./pages/CheckIn.jsx'))
 const Feedback = lazy(() => import('./pages/Feedback.jsx'))
 const FeedbackSummary = lazy(() => import('./pages/FeedbackSummary.jsx'))
 const Team = lazy(() => import('./pages/Team.jsx'))
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/scan" element={<Scan />} />
         <Route path="/ops" element={<Ops />} />
+        <Route path="/checkin" element={<CheckIn />} />
         <Route path="/judge" element={<Judge />} />
         <Route path="/print" element={<Print />} />
         <Route path="/register" element={<Register />} />

@@ -5,6 +5,13 @@ event: names, email addresses, institutions, team membership, and — depending
 which modules you enable — dietary and accessibility needs, guardian consent for
 under-18s, and a record of who was in the building and when.
 
+For the events on a `site` block, a **check-in** at the door adds the time
+somebody arrived and which desk recorded it — nothing else. The volunteer at
+that desk sees names, and an organisation when a registration carries one so two
+people with the same name can be told apart, and never an email address or a phone number. The
+pass in a confirmation email is a link signed for one registration; a guessed
+or altered link shows nothing, not even whether that registration exists.
+
 That makes you the data controller. This document is not legal advice; it is the
 short list of things the system's design assumes you will do.
 

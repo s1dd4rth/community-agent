@@ -31,11 +31,19 @@ test('every screen is a route in the app now', {
   // by the fallback. What has to stay true is that each still ANSWERS — a
   // volunteer typing /scan or somebody following a feedback link must never
   // meet a 404.
-  for (const p of ['/scan', '/ops', '/feedback', '/feedback/summary', '/team', '/register', '/judge', '/print']) {
+  for (const p of ['/scan', '/checkin', '/ops', '/feedback', '/feedback/summary', '/team', '/register', '/judge', '/print']) {
     const r = await GET(p)
     assert.equal(r.status, 200, p)
     assert.match(r.headers.get('content-type'), /text\/html/, p)
   }
+})
+
+test('with a hackathon configured, /scan is the badge scanner, not the door screen', async () => {
+  // A community site with no hackathon sends /scan to /checkin. Here there is
+  // one, and a volunteer typing /scan must get the scanner, built or not.
+  const r = await GET('/scan')
+  assert.notEqual(r.status, 302)
+  assert.equal(r.headers.get('location'), null)
 })
 
 test('a traversal out of dist never returns a file from the repository', async () => {
