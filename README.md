@@ -83,6 +83,8 @@ shipped once.
 | `/team?c=…&s=…` | a team's own page: form or join one, write the proposal |
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/api/scan/roster` | the roster, cached on the device so search works with no signal |
+| `/checkin` | the door of a community event: a desk code, then a pass or a name |
+| `/pass?r=…&s=…` | a registrant's door pass, linked from their confirmation |
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/judge` | a scorecard, filled in standing at a team's table |
 | `/print` | badges, table cards, role cards, certificates |
@@ -379,6 +381,55 @@ a counter cannot adjudicate whether somebody was wrongly withdrawn.
 **Manual entry is always available.** Bright sun defeats phone cameras more
 often than anything else, and a lost badge must not mean a lost lunch. Typing
 two letters searches by name.
+
+## Check-in at the door
+
+For the events on a `site` block — a talk, a meetup, a workshop — rather than
+the hackathon. Every registration confirmation carries a **pass**: a link,
+signed for that one registration with `BADGE_SECRET`, to a page with a QR on
+it. At the door a volunteer opens `/checkin` on a phone, types a desk code, and
+either scans the pass or types two letters of a name. Both are first-class,
+because a flat battery or an email lost to spam must never be the reason
+somebody waits. With no `BADGE_SECRET` the confirmation simply goes without a
+pass, and the name still works.
+
+It is not the scanner above, on purpose. That one checks a participant in once,
+ever; here a check-in belongs to a **registration**, so somebody who comes to
+ten events is checked in ten times. It keeps the scanner's habits, which are the
+proven part: every check-in saved on the phone before it is sent, a second scan
+that says when they arrived rather than refusing them, and no result that tells
+a volunteer to turn anybody away. On a deployment with a `site` block and no
+hackathon, `/scan` redirects to `/checkin`; with a hackathon configured, `/scan`
+stays the badge scanner.
+
+`npm run setup` creates the two tables it needs, `checkins` and
+`checkin_desks`.
+
+A desk code reaches one event's names (and an `organisation`, when a
+registration's payload carries one) and nothing else — not addresses, not phones, not `/api/dashboard`. Codes are made,
+listed and switched off with the admin token. Switched off, never deleted, so a
+check-in can always say which desk recorded it:
+
+```sh
+# Make a code for one event (its slug from the site config). The response
+# carries the code to hand the volunteer, and the desk's id.
+curl -X POST https://your.site/api/checkin/desks \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{"event":"first-meetup","name":"Front door"}'
+
+# List them, for every event or for one.
+curl -H "Authorization: Bearer $ADMIN_TOKEN" \
+  'https://your.site/api/checkin/desks?event=first-meetup'
+
+# Switch one off (or back on) by id.
+curl -X POST https://your.site/api/checkin/desks/active \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{"id":1,"active":false}'
+```
+
+`/api/dashboard` returns `checkedIn` beside `registrations` in each event's
+count, and `checkedInAt` on each registration — the checked-in figure always
+travels with its denominator.
 
 ## After the event
 
