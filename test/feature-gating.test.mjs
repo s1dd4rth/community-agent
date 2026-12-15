@@ -84,10 +84,10 @@ test('ensureForConfig creates only what is enabled', async () => {
   try {
     const { ensureForConfig } = await import('../lib/schema.js')
     const made = await ensureForConfig(MEETUP_ONLY)
-    for (const t of ['registrations', 'mail_optouts', 'page_views', 'topic_suggestions', 'mail_sends', 'checkins', 'feedback']) {
+    for (const t of ['registrations', 'mail_optouts', 'page_views', 'topic_suggestions', 'mail_sends', 'checkins']) {
       assert.ok(made.includes(t), `expected ${t}`)
     }
-    for (const t of ['teams', 'participants', 'scores', 'judges', 'scans', 'proposals']) {
+    for (const t of ['teams', 'participants', 'scores', 'judges', 'scans', 'proposals', 'feedback']) {
       assert.ok(!made.includes(t), `did not expect ${t}`)
     }
     const rows = await sql`select table_name from information_schema.tables where table_schema = 'public'`
@@ -113,7 +113,8 @@ test('/api/features lists each event\'s modules', async () => {
     assert.equal(meetup.type, 'meetup')
     assert.equal(meetup.title, 'A first evening')
     assert.equal(meetup.modules.judging, false)
-    assert.equal(meetup.modules.feedback, true)
+    assert.equal(meetup.modules.feedback, false)
+    assert.equal(meetup.modules.checkin, true)
     assert.equal(hack.modules.judging, true)
   } finally {
     use(MEETUP_ONLY)
@@ -126,11 +127,39 @@ test('the SPA route table omits /judge when judging is off', async () => {
   const meetupScreens = screensFor(listEvents(MEETUP_ONLY))
   assert.ok(!meetupScreens.includes('/judge'))
   assert.ok(!meetupScreens.includes('/scan'))
-  assert.ok(meetupScreens.includes('/feedback'))
+  assert.ok(!meetupScreens.includes('/feedback'))
+  assert.ok(meetupScreens.includes('/checkin'))
   assert.ok(screensFor(listEvents(WITH_HACKATHON)).includes('/judge'))
 
   // And the server agrees: the address is a 404, not an app shell.
   use(MEETUP_ONLY)
   const r = await GET('/judge')
   assert.equal(r.status, 404)
+})
+
+test('/api/dashboard answers when check-in is off in every event', async () => {
+  const NO_CHECKIN = {
+    ...MEETUP_ONLY,
+    events: [{ ...MEETUP_ONLY.events[0], modules: { checkin: false } }],
+  }
+  use(NO_CHECKIN)
+  const before = process.env.ADMIN_TOKEN
+  process.env.ADMIN_TOKEN = 'admin-token-for-tests-0000000000'
+  const pg = new PGlite()
+  _setDbForTests(adapter(pg))
+  try {
+    const { ensureForConfig } = await import('../lib/schema.js')
+    assert.ok(!(await ensureForConfig(NO_CHECKIN)).includes('checkins'))
+    await pg.query("insert into registrations (email, name, event_slug) values ('asha@example.org', 'Asha', 'first-evening')")
+    const r = await GET('/api/dashboard', { authorization: 'Bearer admin-token-for-tests-0000000000' })
+    assert.equal(r.status, 200, await r.clone().text())
+    const body = await r.json()
+    assert.equal(body.ok, true)
+  } finally {
+    _resetForTests()
+    await pg.close?.()
+    if (before === undefined) delete process.env.ADMIN_TOKEN
+    else process.env.ADMIN_TOKEN = before
+    use(MEETUP_ONLY)
+  }
 })

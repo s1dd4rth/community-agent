@@ -17,12 +17,15 @@ const cfg = (events) => ({
   events,
 })
 
-test('a conference preset ticks registration, checkin and feedback and not judging', () => {
+test('a conference preset ticks registration and checkin, and not judging or feedback', () => {
   const m = presetModules('conference')
   assert.equal(m.judging, false)
   assert.equal(m.checkin, true)
   assert.equal(m.registration, true)
-  assert.equal(m.feedback, true)
+  // Feedback keys on participant codes, which only teams mint.
+  assert.equal(m.feedback, false)
+  assert.equal(presetModules('meetup').feedback, false)
+  assert.equal(presetModules('hackathon').feedback, true)
   assert.equal(m.teams, false)
 })
 
@@ -44,6 +47,10 @@ test('overrides win over the preset', () => {
 
 test('a feature without its dependency is refused', () => {
   assert.throws(() => resolveModules('meetup', { judging: true }), /modules.judging needs teams/)
+  // Each of these reads participants, a teams table.
+  assert.throws(() => resolveModules('conference', { scanKinds: true }), /modules.scanKinds needs teams/)
+  assert.throws(() => resolveModules('conference', { print: true }), /modules.print needs teams/)
+  assert.throws(() => resolveModules('conference', { feedback: true }), /modules.feedback needs teams/)
 })
 
 test('an unknown slug names the real ones', () => {
