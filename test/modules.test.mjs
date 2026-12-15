@@ -105,12 +105,26 @@ test('a team that errors stays due and is reported, never dropped silently', asy
     if (q.includes('from teams t')) return Promise.resolve(calls++ === 0 ? rows : rows)
     return Promise.resolve([{ id: 1, iteration: 1, at: 'now' }])
   })
-  const errors = []
-  const res = await coach.sweep(async () => { throw new Error('model timeout') },
-    { eventSlug: 'build-for-good-27', onError: (code, e) => errors.push([code, e.message]) })
-  assert.equal(res.reviewed, 0)
-  assert.equal(res.failed, 1)
-  assert.deepEqual(errors[0], ['A', 'model timeout'])
-  assert.ok(res.remaining >= 1, 'still due, so the next run picks it up')
-  _resetForTests()
+  // The example hackathon with its coach switched on: the coach is off in the
+  // example, and naming an event with it off is refused before any review.
+  const cfg = await import('../lib/config.js')
+  const { default: example } = await import('../community.config.example.js')
+  const withCoach = structuredClone(example)
+  const hack = withCoach.events.find((e) => e.slug === 'build-for-good-27')
+  hack.modules = { ...hack.modules, coach: true }
+  cfg._resetForTests()
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(withCoach)
+  try {
+    const errors = []
+    const res = await coach.sweep(async () => { throw new Error('model timeout') },
+      { eventSlug: 'build-for-good-27', onError: (code, e) => errors.push([code, e.message]) })
+    assert.equal(res.reviewed, 0)
+    assert.equal(res.failed, 1)
+    assert.deepEqual(errors[0], ['A', 'model timeout'])
+    assert.ok(res.remaining >= 1, 'still due, so the next run picks it up')
+  } finally {
+    delete process.env.COMMUNITY_CONFIG_JSON
+    cfg._resetForTests()
+    _resetForTests()
+  }
 })

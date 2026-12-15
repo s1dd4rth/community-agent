@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FEATURES, presetModules, resolveModules } from '../lib/features.js'
-import { listEvents, getEvent, forEvent, enabledAnywhere, pickEvent } from '../lib/events.js'
+import { listEvents, getEvent, forEvent, enabledAnywhere, pickEvent, viewFor } from '../lib/events.js'
 import { validate } from '../lib/config.js'
 
 const RUBRIC = { round: 'expo', dimensions: [{ id: 'x', label: 'X', weight: 1 }] }
@@ -115,6 +115,22 @@ test('no slug picks the only event with the feature, otherwise names them all', 
   assert.deepEqual(pickEvent(c, '', 'registration'), { error: 'event_required', events: ['m', 'h'] })
   assert.deepEqual(pickEvent(c, 'm', 'registration'), { slug: 'm' })
   assert.deepEqual(pickEvent(c, 'nope', 'registration'), { error: 'unknown_event', events: ['m', 'h'] })
+})
+
+test('a named event with the feature off is not found, not served', () => {
+  const c = cfg([{ slug: 'm', title: 'M', start: '2027-01-01' }, hack('h', [{ id: 'a', label: 'A' }])])
+  assert.deepEqual(pickEvent(c, 'm', 'judging'), { error: 'not_found' })
+  assert.throws(() => viewFor(c, 'm', 'judging'), /does not have judging switched on/)
+})
+
+test('the events offered are only those that can serve the request', () => {
+  const c = cfg([
+    { slug: 'm', title: 'M', start: '2027-01-01' },
+    hack('h1', [{ id: 'a', label: 'A' }]),
+    hack('h2', [{ id: 'a', label: 'A' }]),
+  ])
+  assert.deepEqual(pickEvent(c, null, 'judging'), { error: 'event_required', events: ['h1', 'h2'] })
+  assert.deepEqual(pickEvent(c, 'nope', 'judging'), { error: 'unknown_event', events: ['h1', 'h2'] })
 })
 
 test('the example config is one community with three events', async () => {
