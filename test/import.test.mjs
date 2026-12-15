@@ -86,6 +86,13 @@ test('typos are flagged, not fixed', async () => {
   assert.equal(n, 1)
 })
 
+test('a literal id that collides with a generated suffix is reported, not dropped silently', async () => {
+  const csv = parseCsv('Receipt,Name,Email\nR1,A,a@example.org\nR1,B,b@example.org\nR1-2,C,c@example.org\n')
+  const plan = await planImport({ eventSlug: 'e1', rows: csv, mapping: ticket9 })
+  assert.equal(plan.add.length, 2)
+  assert.deepEqual(plan.invalid, [{ row: 3, reason: 'duplicate ticket id' }])
+})
+
 test('keep copies named columns into the payload', async () => {
   const plan = await planImport({ eventSlug: 'e1', rows: parseCsv(fixture('ticket9.csv')), mapping: { ...ticket9, keep: ['ticket type'] } })
   assert.deepEqual(plan.add[0].payload, { 'ticket type': 'Pro' })
@@ -135,13 +142,35 @@ test('import is a dry run without --commit, and names no one', async () => {
 test('import --commit adds, and a second run reports them already imported', async () => {
   const a = io()
   assert.equal(await main(args('--commit'), a), 0)
-  assert.equal(a.lines[0], 'Added 3. Already imported 0. Skipped 2 invalid.')
+  assert.equal(a.lines[0], 'Added 3 of 5 rows. Already imported 0. Skipped 2 invalid.')
   const b = io()
   assert.equal(await main(args('--commit'), b), 0)
-  assert.equal(b.lines[0], 'Added 0. Already imported 3. Skipped 2 invalid.')
+  assert.equal(b.lines[0], 'Added 0 of 5 rows. Already imported 3. Skipped 2 invalid.')
 })
 
 test('import without its flags is a usage error', async () => {
   const t = io()
   assert.equal(await main(['import', '--event', 'summit'], t), 2)
+})
+
+test('an unverified mapping says so in the dry run and on commit', async () => {
+  const { writeFileSync } = await import('node:fs')
+  writeFileSync(join(dir, 'm.json'), JSON.stringify({ ...ticket9, source: 'konfhub', _unverified: true }))
+  for (const extra of [[], ['--commit']]) {
+    const t = io()
+    assert.equal(await main(['import', '--event', 'summit', '--csv', csvPath, '--map', 'm.json', ...extra], t), 0)
+    assert.ok(t.lines.includes('This mapping has not been checked against a real konfhub export; compare its columns with your file first.'))
+  }
+})
+
+test('the config comes from the project directory', async () => {
+  const { writeFileSync } = await import('node:fs')
+  delete process.env.COMMUNITY_CONFIG_JSON
+  const saved = process.env.COMMUNITY_CONFIG
+  delete process.env.COMMUNITY_CONFIG
+  writeFileSync(join(dir, 'community.config.js'), `export default ${config(true)}\n`)
+  try {
+    const t = io()
+    assert.equal(await main(args(), t), 0)
+  } finally { if (saved !== undefined) process.env.COMMUNITY_CONFIG = saved }
 })

@@ -10,6 +10,8 @@
 - `keep` copies those columns into the registration's payload.
 - Each row's id is `<source>:<event>:<ticketId>`, with `-2`, `-3` for a ticket id repeated in the file. Importing the same file again adds nothing.
 
+Choose a per-ticket or per-attendee id column, not an order id. A group order shares one id, so its tickets get `-2`, `-3` suffixes by file order, and a later export that orders rows differently can shift them.
+
 ## What has been checked
 
 | Mapping | Status |
