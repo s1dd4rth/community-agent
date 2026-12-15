@@ -2,6 +2,6 @@
   "_unverified": true,
   "_note": "Headers written from memory of Eventbrite's attendee report, not checked against a real file. The name is two columns, joined with a space.",
   "source": "eventbrite",
-  "columns": { "email": "Email", "name": ["First Name", "Last Name"], "ticketId": "Order #" },
+  "columns": { "email": "Email", "name": ["First Name", "Last Name"], "ticketId": "Attendee #" },
   "keep": ["Ticket Type"]
 }
