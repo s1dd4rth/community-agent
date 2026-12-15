@@ -196,8 +196,12 @@ run as invalid rows, not as an import.
 
 ### Mail providers
 
-`mail.provider` in `community.config.js`, overridable for one run with
-`MAIL_PROVIDER`:
+`mail.provider` in `community.config.js`. `MAIL_PROVIDER` overrides it for
+every command that sees it, including from `.env`, until you remove it — so
+`init` does not write it, and you should not leave it in `.env` by accident.
+`send` names the provider it will use in the dry run and in the result, and
+`send --send` refuses while the provider is `console`, because console prints
+instead of sending; console prints are never recorded as sent.
 
 | Provider | Needs | |
 |---|---|---|

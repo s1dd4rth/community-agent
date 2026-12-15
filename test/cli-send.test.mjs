@@ -14,6 +14,7 @@ import { ensureMailModel } from '../lib/mail/sends.js'
 import { segment, firstName } from '../lib/segments.js'
 import { passValid, passUrl } from '../lib/checkin.js'
 import { main } from '../lib/cli/index.js'
+import { sendBatch } from '../lib/mail/index.js'
 
 let pg
 before(async () => {
@@ -83,12 +84,34 @@ const three = async () => {
 }
 const args = (...extra) => ['send', '--event', 'summit', '--template', 'reminder', '--to', 'registered', ...extra]
 
+// The provider's HTTP API, answered by a stub. Resend batches at 100. The
+// config is switched to a real-looking sender too: a real provider will not
+// send from a placeholder address.
+const SENDING_CONFIG = JSON.stringify({
+  ...JSON.parse(CONFIG),
+  mail: { from: 'Example <hello@send.example.org>', provider: 'resend', replyTo: 'hello@send.example.org' },
+})
+const resend = (answer = (body) => ({ json: { data: body.map((_, i) => ({ id: `em_${i}` })) } })) => {
+  process.env.COMMUNITY_CONFIG_JSON = SENDING_CONFIG
+  process.env.RESEND_API_KEY = 're_test'
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body)
+    calls.push(body)
+    const { status = 200, json } = answer(body, calls.length)
+    return { status, ok: status < 400, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  return calls
+}
+// Every address the stubbed provider was handed, across calls.
+const handed = (calls) => calls.flatMap((c) => [].concat(c).flatMap((m) => m.to))
+
 test('a dry run sends nothing and writes one preview', async () => {
   await three()
   const t = io()
   assert.equal(await main(args(), t), 0, t.errors.join('\n'))
   const out = t.lines.join('\n')
-  assert.match(out, /^3 will get "See you at Example Summit" \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
+  assert.match(out, /^3 will get "See you at Example Summit" via console \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
   assert.doesNotMatch(out, /@example\.org|ASHA|bala|Chitra/i)
   assert.equal(sentCount(), 0)
   assert.deepEqual(await ledger(), [])
@@ -107,6 +130,7 @@ test('a dry run sends nothing and writes one preview', async () => {
 
 test('--send without --confirm refuses', async () => {
   await three()
+  resend()
   const t = io()
   assert.equal(await main(args('--send'), t), 1)
   assert.match(t.errors.join('\n'), /^--confirm must be 3, the number right now\.$/m)
@@ -116,6 +140,7 @@ test('--send without --confirm refuses', async () => {
 
 test('a registration arriving after the dry run makes the old confirm stale', async () => {
   await three()
+  const calls = resend()
   const dry = io()
   assert.equal(await main(args(), dry), 0)
   assert.match(dry.lines.join('\n'), /^3 will get/m)
@@ -123,16 +148,17 @@ test('a registration arriving after the dry run makes the old confirm stale', as
   const t = io()
   assert.equal(await main(args('--send', '--confirm', '3'), t), 1)
   assert.match(t.errors.join('\n'), /^--confirm must be 4, the number right now\.$/m)
-  assert.equal(sentCount(), 0)
+  assert.equal(calls.length, 0)
   assert.deepEqual(await ledger(), [])
 })
 
 test('a second send skips everyone already sent', async () => {
   await three()
+  const calls = resend()
   const a = io()
   assert.equal(await main(args('--send', '--confirm', '3'), a), 0, a.errors.join('\n'))
-  assert.ok(a.lines.includes('Sent 3 of 3. Failed 0.'))
-  assert.equal(sentCount(), 3)
+  assert.ok(a.lines.includes('Sent 3 of 3 via resend. Failed 0.'), a.lines.join('\n'))
+  assert.equal(handed(calls).length, 3)
   assert.deepEqual((await ledger()).map((r) => [r.kind, r.recipient_key]), [
     ['summit:reminder', 'asha@example.org'], ['summit:reminder', 'bala@example.org'], ['summit:reminder', 'chitra@example.org'],
   ])
@@ -140,24 +166,55 @@ test('a second send skips everyone already sent', async () => {
   await register('deepa@example.org', 'Deepa')
   const dry = io()
   assert.equal(await main(args(), dry), 0)
-  assert.match(dry.lines.join('\n'), /^1 will get "See you at Example Summit" \(3 already sent, 0 opted out, of 4 in registered\)\.$/m)
+  assert.match(dry.lines.join('\n'), /^1 will get "See you at Example Summit" via resend \(3 already sent, 0 opted out, of 4 in registered\)\.$/m)
   const b = io()
   assert.equal(await main(args('--send', '--confirm', '1'), b), 0, b.errors.join('\n'))
-  assert.ok(b.lines.includes('Sent 1 of 1. Failed 0.'))
-  assert.equal(sentCount(), 4)
+  assert.ok(b.lines.includes('Sent 1 of 1 via resend. Failed 0.'))
+  assert.deepEqual(handed(calls), ['asha@example.org', 'bala@example.org', 'chitra@example.org', 'deepa@example.org'])
 })
 
 test('opted-out addresses are counted and not sent', async () => {
   await three()
   await pg.query("insert into mail_optouts (email, source) values ('bala@example.org', 'test')")
+  const calls = resend()
   const dry = io()
   assert.equal(await main(args(), dry), 0)
-  assert.match(dry.lines.join('\n'), /^2 will get "See you at Example Summit" \(0 already sent, 1 opted out, of 3 in registered\)\.$/m)
+  assert.match(dry.lines.join('\n'), /^2 will get "See you at Example Summit" via resend \(0 already sent, 1 opted out, of 3 in registered\)\.$/m)
   const t = io()
   assert.equal(await main(args('--send', '--confirm', '2'), t), 0, t.errors.join('\n'))
-  assert.ok(t.lines.includes('Sent 2 of 2. Failed 0.'))
-  assert.equal(printed.filter((l) => l.includes('bala@example.org')).length, 0)
+  assert.ok(t.lines.includes('Sent 2 of 2 via resend. Failed 0.'))
+  assert.deepEqual(handed(calls), ['asha@example.org', 'chitra@example.org'])
   assert.deepEqual((await ledger()).map((r) => r.recipient_key), ['asha@example.org', 'chitra@example.org'])
+})
+
+test('C1: --send with the console provider refuses: console prints, it does not send', async () => {
+  await three()
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '3'), t), 1)
+  const said = t.errors.join('\n')
+  assert.match(said, /provider is console, which prints each message here instead of sending it/)
+  assert.match(said, /Set mail\.provider in community\.config\.js to resend, usesend or smtp/)
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+
+  // An .env (or environment) MAIL_PROVIDER=console is named as the reason.
+  process.env.COMMUNITY_CONFIG_JSON = SENDING_CONFIG
+  process.env.MAIL_PROVIDER = 'console'
+  const env = io()
+  assert.equal(await main(args('--send', '--confirm', '3'), env), 1)
+  assert.match(env.errors.join('\n'), /MAIL_PROVIDER=console is set .* overrides mail\.provider/)
+  assert.deepEqual(await ledger(), [])
+})
+
+test('C1: a console "send" is never written to the ledger, on either path', async () => {
+  const { send: sendOne } = await import('../lib/mail/index.js')
+  const one = await sendOne({ to: 'asha@example.org', subject: 'Hi', text: 'Hello' }, { once: { kind: 'c1', key: 'asha@example.org' } })
+  assert.ok(one.id)
+  assert.equal(one.provider, 'console')
+  const batch = await sendBatch([{ to: 'bala@example.org', subject: 'Hi', text: 'Hello', once: { kind: 'c1', key: 'bala@example.org' } }])
+  assert.equal(batch.sent, 1)
+  assert.equal(sentCount(), 2)
+  assert.deepEqual(await ledger(), [], 'a terminal print must not block the real send later')
 })
 
 test('an unknown placeholder fails before sending', async () => {
@@ -217,7 +274,7 @@ test('the dry-run line names nobody, even when the subject has their name in it'
   const t = io()
   assert.equal(await main(args(), t), 0, t.errors.join('\n'))
   const out = t.lines.join('\n')
-  assert.match(out, /^3 will get "there, see you at Example Summit" \(/m)
+  assert.match(out, /^3 will get "there, see you at Example Summit" via console \(/m)
   assert.doesNotMatch(out, /asha|bala|chitra/i)
   // The preview is the real message, and says so.
   assert.match(readFileSync(join(dir, '.data', 'previews', 'summit-reminder.txt'), 'utf8'), /^Subject: Asha, see you at Example Summit$/m)
@@ -225,42 +282,30 @@ test('the dry-run line names nobody, even when the subject has their name in it'
 
 test('someone opting out between the count and the send is reported', async () => {
   await three()
+  const calls = resend()
   const t = io()
   t.beforeSend = () => pg.query("insert into mail_optouts (email, source) values ('bala@example.org', 'test')")
   assert.equal(await main(args('--send', '--confirm', '3'), t), 0, t.errors.join('\n'))
-  assert.ok(t.lines.includes('Sent 2 of 3. Failed 0. 1 opted out since the dry run.'), t.lines.join('\n'))
-  assert.equal(sentCount(), 2)
+  assert.ok(t.lines.includes('Sent 2 of 3 via resend. Failed 0. 1 opted out since the dry run.'), t.lines.join('\n'))
+  assert.equal(handed(calls).length, 2)
 })
 
 test('someone sent by another run between the count and the send is reported', async () => {
   await three()
+  const calls = resend()
   const t = io()
   t.beforeSend = () => pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ('summit:reminder', 'chitra@example.org', 'other-run')")
   assert.equal(await main(args('--send', '--confirm', '3'), t), 0, t.errors.join('\n'))
-  assert.ok(t.lines.includes('Sent 2 of 3. Failed 0. 1 already sent by another run.'), t.lines.join('\n'))
-  assert.equal(sentCount(), 2)
+  assert.ok(t.lines.includes('Sent 2 of 3 via resend. Failed 0. 1 already sent by another run.'), t.lines.join('\n'))
+  assert.equal(handed(calls).length, 2)
 })
-
-// The provider's HTTP API, answered by a stub. Resend batches at 100.
-const resend = (answer) => {
-  process.env.MAIL_PROVIDER = 'resend'
-  process.env.RESEND_API_KEY = 're_test'
-  const calls = []
-  globalThis.fetch = async (url, init) => {
-    const body = JSON.parse(init.body)
-    calls.push(body)
-    const { status = 200, json } = answer(body, calls.length)
-    return { status, ok: status < 400, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) }
-  }
-  return calls
-}
 
 test('a provider that returns no id: nothing counts as sent, nothing is recorded', async () => {
   await three()
   resend((body) => ({ json: { data: body.map(() => ({})) } }))
   const t = io()
   assert.equal(await main(args('--send', '--confirm', '3'), t), 1)
-  assert.ok(t.lines.includes('Sent 0 of 3. Failed 3.'), t.lines.join('\n'))
+  assert.ok(t.lines.includes('Sent 0 of 3 via resend. Failed 3.'), t.lines.join('\n'))
   assert.doesNotMatch(t.lines.join('\n'), /@example\.org/)
   assert.deepEqual(await ledger(), [])
 })
@@ -274,7 +319,7 @@ test('a provider that fails mid-batch: the sent are recorded, the rest reported 
   const t = io()
   assert.equal(await main(args('--send', '--confirm', '101'), t), 1)
   const out = t.lines.join('\n')
-  assert.ok(t.lines.includes('Sent 100 of 101. Failed 0.'), out)
+  assert.ok(t.lines.includes('Sent 100 of 101 via resend. Failed 0.'), out)
   assert.match(out, /^1 of 101 were not attempted, because it stopped early: resend 400/m)
   const rows = await ledger()
   assert.equal(rows.length, 100)
@@ -339,7 +384,7 @@ test('the shipped reminder template dry-runs cleanly, as the README shows', asyn
   const t = io()
   assert.equal(await main(args(), t), 0, t.errors.join('\n'))
   const out = t.lines.join('\n')
-  assert.match(out, /^3 will get "See you at Example Summit" \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
+  assert.match(out, /^3 will get "See you at Example Summit" via console \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
   const preview = readFileSync(join(dir, '.data', 'previews', 'summit-reminder.txt'), 'utf8')
   assert.match(preview, /^Hi Asha,$/m)
   assert.match(preview, /https:\/\/example\.org\/pass\?r=\d+&s=[0-9a-f]{16}/)

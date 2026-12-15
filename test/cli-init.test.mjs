@@ -11,6 +11,7 @@ import { main } from '../lib/cli/index.js'
 import { validate } from '../lib/config.js'
 import { resolveModules } from '../lib/features.js'
 import { openFilePglite } from '../lib/db-pglite.js'
+import { writeConfig } from '../lib/cli/write-config.js'
 
 let dir
 const savedDb = process.env.DATABASE_URL
@@ -87,7 +88,7 @@ test('init --yes --type conference writes a config that validates and an .env wi
 
   const env = readEnv()
   assert.equal(env.DATABASE_URL, 'pglite:./.data/community')
-  assert.equal(env.MAIL_PROVIDER, 'console')
+  assert.equal(env.MAIL_PROVIDER, undefined, 'the config says console; .env must not outrank it')
   for (const key of ['ADMIN_TOKEN', 'BADGE_SECRET', 'UNSUBSCRIBE_SECRET']) {
     assert.match(env[key], /^[A-Za-z0-9_-]{32}$/, key)
   }
@@ -259,4 +260,64 @@ test('an unknown command prints usage and returns 2', async () => {
   const io = scripted()
   assert.equal(await main(['frobnicate'], io), 2)
   assert.match(io.errors.join('\n'), /Usage: community-agent/)
+})
+
+// C1. init used to write MAIL_PROVIDER=console into .env, and the environment
+// outranks mail.provider — so after switching the config to a real provider, a
+// real send printed to the terminal, said "Sent 1 of 1", and wrote a ledger row
+// that blocked the real send for good.
+test('C1: after init, switching mail.provider to resend sends with resend, not console', async () => {
+  const io = scripted()
+  assert.equal(await main(['init', '--yes', '--type', 'conference', '--community', 'Riverside Makers', '--slug', 'summit'], io), 0, io.errors.join('\n'))
+
+  // As bin/community-agent.mjs does: .env into the environment, never over it.
+  const env = readEnv()
+  const keys = [...new Set([...Object.keys(env), 'RESEND_API_KEY', 'MAIL_PROVIDER', 'COMMUNITY_CONFIG'])]
+  const saved = Object.fromEntries(keys.map((k) => [k, process.env[k]]))
+  delete process.env.COMMUNITY_CONFIG   // the project's own config file, as on a laptop
+  for (const [k, v] of Object.entries(env)) if (process.env[k] === undefined) process.env[k] = v
+  process.env.RESEND_API_KEY = 're_test'
+  const realFetch = globalThis.fetch
+  const handed = []
+  globalThis.fetch = async (url, init) => {
+    const body = [].concat(JSON.parse(init.body))
+    handed.push(...body.flatMap((m) => m.to))
+    const json = { data: body.map((_, i) => ({ id: `em_${i}` })) }
+    return { status: 200, ok: true, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  const realLog = console.log
+  const printed = []
+  console.log = (...a) => printed.push(a.join(' '))
+  try {
+    const config = await readConfig()
+    config.site.url = 'https://riverside.example.net'
+    config.mail = { from: 'Riverside Makers <hello@riverside.example.net>', provider: 'resend' }
+    writeConfig(config, join(dir, 'community.config.js'))
+    const { mkdirSync } = await import('node:fs')
+    mkdirSync(join(dir, 'templates'))
+    writeFileSync(join(dir, 'templates', 'hello.txt'), 'subject: Hello\n\nHi {{first_name}}. Leave: {{unsubscribe_url}}\n')
+
+    const pg = await openFilePglite(join(dir, '.data', 'community'))
+    try {
+      await pg.query("insert into registrations (email, name, event_slug) values ('asha@example.org', 'Asha', 'summit')")
+    } finally { await pg.close() }
+
+    const argv = ['send', '--event', 'summit', '--template', 'hello', '--to', 'registered']
+    const dry = scripted()
+    assert.equal(await main(argv, dry), 0, dry.errors.join('\n'))
+    assert.match(dry.lines.join('\n'), /^1 will get "Hello" via resend \(/m)
+
+    const go = scripted()
+    assert.equal(await main([...argv, '--send', '--confirm', '1'], go), 0, go.errors.join('\n'))
+    assert.ok(go.lines.includes('Sent 1 of 1 via resend. Failed 0.'), go.lines.join('\n'))
+    assert.deepEqual(handed, ['asha@example.org'], 'the provider was handed the message')
+    assert.ok(!printed.some((l) => /\nTO {6}asha@example\.org/.test(l)), 'and the console did not print it')
+  } finally {
+    console.log = realLog
+    globalThis.fetch = realFetch
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+    }
+  }
 })
