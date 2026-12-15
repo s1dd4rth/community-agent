@@ -38,7 +38,9 @@ and body, as the first recipient would get it) to
 `.data/previews/<event>-<template>.txt`. That file contains one person's address.
 
 - `--test you@example.org` sends one copy to that address only, with `[TEST] `
-  in front of the subject. It is not recorded, so it does not count as sent.
+  in front of the subject. It names nobody: `{{first_name}}` is `there` and
+  `{{pass_url}}` is a marked sample, not anybody's pass. It is not recorded, so
+  it does not count as sent.
 - `--send --confirm <N>` sends, where `N` is the count the dry run prints. The
   count is worked out again at the moment of sending; if anybody has registered,
   opted out or been sent it since, the numbers differ and nothing is sent.

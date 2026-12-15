@@ -12,6 +12,7 @@ import { _setDbForTests } from '../lib/db.js'
 import { ensureSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { segment, firstName } from '../lib/segments.js'
+import { passValid, passUrl } from '../lib/checkin.js'
 import { main } from '../lib/cli/index.js'
 
 let pg
@@ -38,7 +39,8 @@ const CONFIG = JSON.stringify({
 const TEMPLATE = 'subject: See you at {{event_title}}\n\nHi {{first_name}},\n\nYour pass: {{pass_url}}\n\nLeave: {{unsubscribe_url}}\n'
 
 const saved = {}
-const ENV = ['COMMUNITY_CONFIG_JSON', 'BADGE_SECRET', 'MAIL_PROVIDER', 'DATABASE_URL']
+const ENV = ['COMMUNITY_CONFIG_JSON', 'BADGE_SECRET', 'MAIL_PROVIDER', 'DATABASE_URL', 'RESEND_API_KEY']
+const realFetch = globalThis.fetch
 let dir
 let printed
 let realLog
@@ -60,6 +62,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   console.log = realLog
+  globalThis.fetch = realFetch
   rmSync(dir, { recursive: true, force: true })
   for (const k of ENV) {
     if (saved[k] === undefined) delete process.env[k]
@@ -69,6 +72,7 @@ afterEach(() => {
 
 const io = () => { const lines = []; const errors = []; return { cwd: dir, lines, errors, out: (l) => lines.push(l), err: (l) => errors.push(l) } }
 const sentCount = () => printed.filter((l) => /\nTO {6}/.test(l)).length
+const passUrlSig = (id) => passUrl('https://example.org', id).split('&s=')[1]
 const ledger = async () => (await pg.query('select kind, recipient_key from mail_sends order by recipient_key')).rows
 const register = (email, name, slug = 'summit') =>
   pg.query('insert into registrations (email, name, event_slug) values ($1, $2, $3) returning id', [email, name, slug])
@@ -179,6 +183,102 @@ test('--test sends one copy, marked, to that address only, and records nothing',
   assert.match(shown, /SUBJECT \[TEST\] See you at Example Summit/)
   assert.doesNotMatch(shown, /TO {6}(asha|bala|chitra)@/)
   assert.deepEqual(await ledger(), [])
+})
+
+test('a test copy carries no real attendee\'s details', async () => {
+  await three()
+  const t = io()
+  assert.equal(await main(args('--test', 'organiser@example.org'), t), 0, t.errors.join('\n'))
+  const shown = printed.join('\n')
+  assert.match(shown, /^Hi there,$/m)
+  assert.doesNotMatch(shown, /asha|bala|chitra/i)
+  const pass = shown.match(/Your pass: (\S+)/)[1]
+  assert.match(pass, /sample/)
+  const u = new URL(pass)
+  assert.equal(passValid(u.searchParams.get('r'), u.searchParams.get('s')), false)
+  const { rows } = await pg.query('select id from registrations')
+  for (const { id } of rows) assert.ok(!pass.includes(passUrlSig(id)), 'no real pass signature')
+  // The way out is the test address's own, never an attendee's.
+  assert.match(shown, /Leave: https:\/\/example\.org\/unsubscribe\?e=b3JnYW5pc2VyQGV4YW1wbGUub3Jn&/)
+})
+
+test('--test to an opted-out address is refused', async () => {
+  await three()
+  await pg.query("insert into mail_optouts (email, source) values ('organiser@example.org', 'test')")
+  const t = io()
+  assert.equal(await main(args('--test', 'organiser@example.org'), t), 1)
+  assert.match(t.errors.join('\n'), /organiser@example\.org has opted out/)
+  assert.equal(sentCount(), 0)
+})
+
+test('the dry-run line names nobody, even when the subject has their name in it', async () => {
+  await three()
+  writeFileSync(join(dir, 'templates', 'reminder.txt'), 'subject: {{first_name}}, see you at {{event_title}}\n\nHi {{first_name}}. {{unsubscribe_url}}\n')
+  const t = io()
+  assert.equal(await main(args(), t), 0, t.errors.join('\n'))
+  const out = t.lines.join('\n')
+  assert.match(out, /^3 will get "there, see you at Example Summit" \(/m)
+  assert.doesNotMatch(out, /asha|bala|chitra/i)
+  // The preview is the real message, and says so.
+  assert.match(readFileSync(join(dir, '.data', 'previews', 'summit-reminder.txt'), 'utf8'), /^Subject: Asha, see you at Example Summit$/m)
+})
+
+test('someone opting out between the count and the send is reported', async () => {
+  await three()
+  const t = io()
+  t.beforeSend = () => pg.query("insert into mail_optouts (email, source) values ('bala@example.org', 'test')")
+  assert.equal(await main(args('--send', '--confirm', '3'), t), 0, t.errors.join('\n'))
+  assert.ok(t.lines.includes('Sent 2 of 3. Failed 0. 1 opted out since the dry run.'), t.lines.join('\n'))
+  assert.equal(sentCount(), 2)
+})
+
+test('someone sent by another run between the count and the send is reported', async () => {
+  await three()
+  const t = io()
+  t.beforeSend = () => pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ('summit:reminder', 'chitra@example.org', 'other-run')")
+  assert.equal(await main(args('--send', '--confirm', '3'), t), 0, t.errors.join('\n'))
+  assert.ok(t.lines.includes('Sent 2 of 3. Failed 0. 1 already sent by another run.'), t.lines.join('\n'))
+  assert.equal(sentCount(), 2)
+})
+
+// The provider's HTTP API, answered by a stub. Resend batches at 100.
+const resend = (answer) => {
+  process.env.MAIL_PROVIDER = 'resend'
+  process.env.RESEND_API_KEY = 're_test'
+  const calls = []
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body)
+    calls.push(body)
+    const { status = 200, json } = answer(body, calls.length)
+    return { status, ok: status < 400, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  return calls
+}
+
+test('a provider that returns no id: nothing counts as sent, nothing is recorded', async () => {
+  await three()
+  resend((body) => ({ json: { data: body.map(() => ({})) } }))
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '3'), t), 1)
+  assert.ok(t.lines.includes('Sent 0 of 3. Failed 3.'), t.lines.join('\n'))
+  assert.doesNotMatch(t.lines.join('\n'), /@example\.org/)
+  assert.deepEqual(await ledger(), [])
+})
+
+test('a provider that fails mid-batch: the sent are recorded, the rest reported unattempted', async () => {
+  await pg.query("insert into registrations (email, name, event_slug) select 'p' || g || '@example.org', 'Person ' || g, 'summit' from generate_series(1, 101) g")
+  let n = 0
+  resend((body, call) => (call === 1
+    ? { json: { data: body.map(() => ({ id: `em_${++n}` })) } }
+    : { status: 400, json: { message: 'invalid request' } }))
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '101'), t), 1)
+  const out = t.lines.join('\n')
+  assert.ok(t.lines.includes('Sent 100 of 101. Failed 0.'), out)
+  assert.match(out, /^1 of 101 were not attempted, because it stopped early: resend 400/m)
+  const rows = await ledger()
+  assert.equal(rows.length, 100)
+  assert.ok(!rows.some((r) => r.recipient_key === 'p101@example.org'))
 })
 
 test('checked-in and not-checked-in split the registrations', async () => {
