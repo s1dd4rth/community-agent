@@ -211,3 +211,19 @@ test('a registration from the form has source site and status confirmed', async 
   const [row] = await rows("select source, status from registrations where email='site@example.org'")
   assert.deepEqual({ ...row }, { source: 'site', status: 'confirmed' })
 })
+
+test('the server-rendered form refuses x@college.edu.con once and accepts it when confirmed', async () => {
+  const typed = 'x@college.edu.con'
+  const first = await submit({ name: 'Edu Person', email: typed }, { 'x-forwarded-for': '7.7.7.7' })
+  assert.equal(first.status, 303)
+  const loc = first.headers.get('location')
+  assert.match(loc, /e=email_typo/)
+  assert.match(decodeURIComponent(loc), /suggest=x@college\.edu\.com/)
+  const [{ n: none }] = await rows("select count(*)::int as n from registrations where email=$$x@college.edu.con$$")
+  assert.equal(none, 0)
+
+  const second = await submit({ name: 'Edu Person', email: typed, confirmed: typed }, { 'x-forwarded-for': '7.7.7.7' })
+  assert.match(second.headers.get('location'), /r=ok/)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where email=$$x@college.edu.con$$")
+  assert.equal(n, 1)
+})

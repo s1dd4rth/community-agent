@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
 import { forEvent } from '../lib/events.jsx'
 
 // Registration. The first thing anybody sees, and the one screen where every
@@ -41,7 +41,16 @@ function Register({ event }) {
   // Set when the server thinks the address has a typo; holds its suggestion.
   const [typo, setTypo] = useState(null)
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const suggestionButton = useRef(null)
+  // Move focus to the question when it appears, so a keyboard or screen-reader
+  // user lands on it instead of searching for what changed.
+  useEffect(() => { if (typo) suggestionButton.current?.focus() }, [typo])
+
+  // Editing the address withdraws the question: it was about the old text.
+  const set = (k) => (e) => {
+    if (k === 'email') setTypo(null)
+    setForm((f) => ({ ...f, [k]: e.target.value }))
+  }
 
   // `override` carries the answer to "did you mean": a replacement address, or
   // confirmEmail to keep exactly what was typed.
@@ -137,7 +146,7 @@ function Register({ event }) {
           </p>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
-              type="button" disabled={busy}
+              type="button" disabled={busy} ref={suggestionButton}
               onClick={() => {
                 setForm((f) => ({ ...f, email: typo.suggestion }))
                 submit(null, { email: typo.suggestion })
