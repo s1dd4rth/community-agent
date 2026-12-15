@@ -74,8 +74,9 @@ Every event in your `community.config.js` — or, on a fresh clone with none,
 in `community.config.example.js` — seeded at start-up. For the example that is
 a meetup and a conference with registrations and door check-ins, and a
 hackathon with teams, people, badge scans, part-finished judging and feedback.
-It needs no `.env`: in demo mode only, it supplies its own admin token and
-badge secret. `DEMO_MODE` counts as on only for `1` or `true`.
+It needs no `.env`: in demo mode it always uses its own admin token and badge
+secret, even when `.env` has real ones (the tour prints the token, so it must
+never be yours), and the `console` mail provider, so it cannot email anyone. `DEMO_MODE` counts as on only for `1` or `true`.
 
 The hackathon half of the seed (teams, badge scans, scorecards) is written for
 the example's tracks, scan kinds and rubric. Against a hackathon of your own

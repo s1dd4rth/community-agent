@@ -14,14 +14,13 @@ import { isBuilt } from './lib/http/spa.js'
 import { demoOn } from './lib/demo-mode.js'
 
 // A demo on a fresh clone has no community.config.js yet; it shows the
-// committed example rather than stopping on "No config". It has no .env
-// either, and the tour prints an admin token and links signed with
-// BADGE_SECRET — so the demo supplies both, or the token it prints is refused
-// and every signed link it offers is "invalid". In-memory, demo only.
+// committed example rather than stopping on "No config". The tour prints an
+// admin token and links signed with BADGE_SECRET, so the demo ALWAYS uses its
+// own (never a real .env's, which it would otherwise publish) and the console
+// mail provider. In-memory, demo only.
 if (demoOn()) {
-  const { DEMO_ADMIN_TOKEN } = await import('./lib/demo.js')
-  process.env.ADMIN_TOKEN ||= DEMO_ADMIN_TOKEN
-  process.env.BADGE_SECRET ||= 'demo-badge-secret-do-not-reuse'
+  const { applyDemoEnv } = await import('./lib/demo.js')
+  applyDemoEnv()
   const { demoConfig } = await import('./lib/demo.js')
   const example = demoConfig()
   if (example) {
