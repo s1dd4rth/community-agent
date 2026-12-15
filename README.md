@@ -165,7 +165,7 @@ hackathon only in this version.
 
 ```bash
 community-agent send --event riverside-conf-27 --template reminder --to registered
-#   312 will get "See you at Riverside Conf 2027" (0 already sent, 2 opted out, of 314 in registered).
+#   312 will get "See you at Riverside Conf 2027" via resend (0 already sent, 2 opted out, of 314 in registered).
 #   One full message, as the first of them would get it: .data/previews/…
 community-agent send --event riverside-conf-27 --template reminder --to registered --test you@example.org
 community-agent send --event riverside-conf-27 --template reminder --to registered --send --confirm 312
@@ -174,7 +174,16 @@ community-agent send --event riverside-conf-27 --template reminder --to register
 The dry run writes one fully rendered message to `.data/previews/` to read.
 `--confirm` must equal the count the dry run would print at that moment, so a
 list that grew between the dry run and the send is refused rather than mailed.
-Segments are `registered`, `checked-in` and `not-checked-in`.
+Segments are `registered`, `checked-in` and `not-checked-in`. A segment is one
+message per address: someone who bought three tickets gets one message, and
+`{{pass_url}}` in it lists all three passes ("Pass 1 of 3: …"); the dry run
+says how many addresses hold more than one.
+
+**Sending door passes for a hosted deployment? Run `npm run key:check` first.**
+The passes are signed on this laptop with its `BADGE_SECRET`, and the server
+at the door checks them with its own; if the two differ, every pass is refused
+at the door. A template using `{{pass_url}}` is refused outright when no pass
+can be signed (`BADGE_SECRET` unset or under 16 characters).
 
 `reminder` is the one template shipped ready for `send`
 ([`templates/reminder.txt`](templates/reminder.txt)): a subject line and a short

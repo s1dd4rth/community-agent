@@ -392,3 +392,59 @@ test('the shipped reminder template dry-runs cleanly, as the README shows', asyn
   assert.doesNotMatch(preview, /\{\{/)
   assert.equal(sentCount(), 0)
 })
+
+// I7. passUrl() is null without a usable BADGE_SECRET, and {{pass_url}} then
+// filled in as nothing: a message saying "Your pass:" and a blank.
+test('I7: a {{pass_url}} template with no usable BADGE_SECRET is refused before anything, dry run included', async () => {
+  await three()
+  for (const secret of [undefined, 'too-short']) {
+    if (secret === undefined) Reflect.deleteProperty(process.env, 'BADGE_SECRET')
+    else process.env.BADGE_SECRET = secret
+    for (const extra of [[], ['--send', '--confirm', '3']]) {
+      const t = io()
+      assert.equal(await main(args(...extra), t), 1, `${secret} ${extra.join(' ')}`)
+      const said = t.errors.join('\n')
+      assert.match(said, /uses \{\{pass_url\}\}, but no door pass can be signed/)
+      assert.match(said, /BADGE_SECRET must be set to at least 16 characters/)
+      assert.match(said, /npm run key:check/)
+      assert.deepEqual(t.lines, [], 'no count, no preview line')
+    }
+  }
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+  assert.ok(!existsSync(join(dir, '.data', 'previews', 'summit-reminder.txt')))
+})
+
+// I9. The segment was distinct on address and carried only the first
+// registration, so a buyer of three tickets got one pass for three people.
+test('I9: an address holding three registrations gets one message listing every pass', async () => {
+  const ids = []
+  for (const name of ['Asha Rao', 'Asha guest one', 'Asha guest two']) ids.push((await register('asha@example.org', name)).rows[0].id)
+  await register('bala@example.org', 'Bala K')
+
+  const seg = await segment('summit', 'registered')
+  assert.deepEqual(seg.map((r) => [r.email, r.registrationIds]), [
+    ['asha@example.org', ids.map(String)],
+    ['bala@example.org', [seg[1].registrationId]],
+  ])
+
+  const calls = resend()
+  const dry = io()
+  assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+  const out = dry.lines.join('\n')
+  assert.match(out, /^2 will get "See you at Example Summit" via resend \(0 already sent, 0 opted out, of 2 in registered\)\.$/m)
+  assert.match(out, /^1 of 2 addresses hold more than one pass; their message lists every pass\.$/m)
+  const preview = readFileSync(join(dir, '.data', 'previews', 'summit-reminder.txt'), 'utf8')
+  for (const [i, id] of ids.entries()) {
+    assert.ok(preview.includes(`Pass ${i + 1} of 3: ${passUrl('https://example.org', id)}`), `pass ${i + 1}`)
+  }
+
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '2'), t), 0, t.errors.join('\n'))
+  const sent = calls.flat()
+  assert.deepEqual(sent.map((m) => m.to), [['asha@example.org'], ['bala@example.org']], 'one message per address')
+  assert.equal((sent[0].text.match(/Pass \d of 3: https:\/\/example\.org\/pass\?r=/g) || []).length, 3)
+  assert.match(sent[1].text, /Your pass: https:\/\/example\.org\/pass\?r=\d+&s=/)
+  assert.doesNotMatch(sent[1].text, /Pass 1 of/)
+  assert.deepEqual((await ledger()).map((r) => r.recipient_key), ['asha@example.org', 'bala@example.org'], 'the ledger stays per address')
+})
