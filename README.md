@@ -70,9 +70,12 @@ npm run build
 npm run demo
 ```
 
-Every event in `community.config.example.js`, seeded at start-up: a meetup and
-a conference with registrations and door check-ins, and a hackathon with teams,
-people, badge scans, part-finished judging and feedback. Every name is invented
+Every event in your `community.config.js` — or, on a fresh clone with none,
+in `community.config.example.js` — seeded at start-up. For the example that is
+a meetup and a conference with registrations and door check-ins, and a
+hackathon with teams, people, badge scans, part-finished judging and feedback.
+It needs no `.env`: in demo mode only, it supplies its own admin token and
+badge secret. Every name is invented
 and every address ends `@example.org`. No database, no configuration, nothing
 to clean up afterwards — the Postgres is compiled to WebAssembly and runs
 inside the process, so it resets every time you stop it. Open `/` for the tour:
