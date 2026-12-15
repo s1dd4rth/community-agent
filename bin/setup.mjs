@@ -12,6 +12,9 @@ loadEnv()
 
 import { loadConfig } from '../lib/config.js'
 import { ensureForConfig } from '../lib/schema.js'
+import { openDb, closeDb } from '../lib/db.js'
 
+await openDb()
 const tables = await ensureForConfig(await loadConfig())
 console.log(`schema ready: ${tables.join(', ')}`)
+await closeDb()

@@ -21,7 +21,7 @@
 import { loadEnv } from '../lib/env.js'
 loadEnv()
 
-import { db } from '../lib/db.js'
+import { db, openDb, closeDb } from '../lib/db.js'
 import { ensureAudience, listContacts, addContact, splitName, listAudiences, pushable } from '../lib/mail/contacts.js'
 import { optOut, countOptOuts, optedOut } from '../lib/optouts.js'
 import { loadSiteConfig } from '../lib/config.js'
@@ -57,6 +57,7 @@ if (!ctx.apiKey) {
   process.exit(1)
 }
 
+await openDb()
 const sql = db()
 
 // What the account actually allows, asked rather than assumed. Audience limits
@@ -178,3 +179,4 @@ if (optOutFailed.length) {
   for (const f of optOutFailed) console.log(`   ${f.email} — ${f.why}`)
   process.exitCode = 1
 }
+await closeDb()

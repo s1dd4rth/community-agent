@@ -15,6 +15,7 @@ import { listEvents, forEvent } from '../lib/events.js'
 import { compose } from '../lib/mail/render.js'
 import { send } from '../lib/mail/index.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
+import { openDb, closeDb } from '../lib/db.js'
 
 const to = process.argv[2]
 const doSend = process.argv.includes('--send')
@@ -46,7 +47,10 @@ const message = compose('welcome', {
 
 // --once exercises the idempotency ledger, which needs a database. Without it
 // the test runs with no database at all, which is what a first install has.
-if (once) await ensureMailModel()
+if (once) {
+  await openDb()
+  await ensureMailModel()
+}
 
 const res = await send({ to, ...message }, {
   dryRun: !doSend,
@@ -55,3 +59,4 @@ const res = await send({ to, ...message }, {
 
 console.log('\nresult:', JSON.stringify(res, null, 2))
 if (!doSend) console.log('\nDry run. Add --send to actually send it.')
+await closeDb()

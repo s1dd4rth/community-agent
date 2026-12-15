@@ -31,6 +31,13 @@ if (process.env.DEMO_MODE) {
   console.log(`  judge     ${credentials.judge.code}`)
 }
 
+// DATABASE_URL=pglite:<path> needs opening once, before the first request. A no-op
+// for Neon and in demo mode, which has already installed its own database.
+if (process.env.DATABASE_URL) {
+  const { openDb } = await import('./lib/db.js')
+  await openDb()
+}
+
 const port = Number(process.env.PORT) || 3000
 
 if (!process.env.ADMIN_TOKEN) {

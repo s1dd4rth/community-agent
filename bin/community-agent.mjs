@@ -1,5 +1,16 @@
 #!/usr/bin/env node
 // Stub. The real command router replaces this in a later task.
+import { loadEnv } from '../lib/env.js'
+loadEnv()
+
+import { openDb, closeDb } from '../lib/db.js'
+
+// Commands that reach the database run inside this, so DATABASE_URL=pglite:<path>
+// is opened before db() is called and closed again so the process can exit.
+export async function withDb(fn) {
+  await openDb()
+  try { return await fn() } finally { await closeDb() }
+}
 
 const USAGE = `community-agent: run community events with an AI agent alongside you
 
