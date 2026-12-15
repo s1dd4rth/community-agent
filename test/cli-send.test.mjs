@@ -330,3 +330,20 @@ test('first_name is the first word, title-cased only when shouted or whispered',
   assert.equal(firstName('  '), 'there')
   assert.equal(firstName(null), 'there')
 })
+
+// The README's walkthrough: `send --template reminder` with no template of the
+// project's own, so the one shipped with community-agent is what is read.
+test('the shipped reminder template dry-runs cleanly, as the README shows', async () => {
+  await three()
+  rmSync(join(dir, 'templates'), { recursive: true, force: true })
+  const t = io()
+  assert.equal(await main(args(), t), 0, t.errors.join('\n'))
+  const out = t.lines.join('\n')
+  assert.match(out, /^3 will get "See you at Example Summit" \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
+  const preview = readFileSync(join(dir, '.data', 'previews', 'summit-reminder.txt'), 'utf8')
+  assert.match(preview, /^Hi Asha,$/m)
+  assert.match(preview, /https:\/\/example\.org\/pass\?r=\d+&s=[0-9a-f]{16}/)
+  assert.match(preview, /https:\/\/example\.org\/unsubscribe\?e=/)
+  assert.doesNotMatch(preview, /\{\{/)
+  assert.equal(sentCount(), 0)
+})

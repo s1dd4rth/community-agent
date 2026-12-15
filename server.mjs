@@ -11,13 +11,14 @@ import { createServer } from 'node:http'
 import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'
 import { isBuilt } from './lib/http/spa.js'
+import { demoOn } from './lib/demo-mode.js'
 
 // A demo on a fresh clone has no community.config.js yet; it shows the
 // committed example rather than stopping on "No config". It has no .env
 // either, and the tour prints an admin token and links signed with
 // BADGE_SECRET — so the demo supplies both, or the token it prints is refused
 // and every signed link it offers is "invalid". In-memory, demo only.
-if (process.env.DEMO_MODE) {
+if (demoOn()) {
   const { DEMO_ADMIN_TOKEN } = await import('./lib/demo.js')
   process.env.ADMIN_TOKEN ||= DEMO_ADMIN_TOKEN
   process.env.BADGE_SECRET ||= 'demo-badge-secret-do-not-reuse'
@@ -40,7 +41,7 @@ const config = await loadConfig()
 // "DATABASE_URL is not set" if you called any other endpoint before it. Every
 // hand-check happened to visit `/` first, so it looked fine for a week. Adding
 // the phase-1 routes is what surfaced it.
-if (process.env.DEMO_MODE) {
+if (demoOn()) {
   const { startDemo } = await import('./lib/demo.js')
   const { credentials } = await startDemo()
   console.log('  demo mode — invented events, reset when this process stops')

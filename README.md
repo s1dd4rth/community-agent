@@ -75,7 +75,13 @@ in `community.config.example.js` — seeded at start-up. For the example that is
 a meetup and a conference with registrations and door check-ins, and a
 hackathon with teams, people, badge scans, part-finished judging and feedback.
 It needs no `.env`: in demo mode only, it supplies its own admin token and
-badge secret. Every name is invented
+badge secret. `DEMO_MODE` counts as on only for `1` or `true`.
+
+The hackathon half of the seed (teams, badge scans, scorecards) is written for
+the example's tracks, scan kinds and rubric. Against a hackathon of your own
+with different ones the demo still starts, but those invented teams, scans and
+scores will not line up with your config. To see the demo as intended, point it
+at the example: `COMMUNITY_CONFIG=community.config.example.js npm run demo`. Every name is invented
 and every address ends `@example.org`. No database, no configuration, nothing
 to clean up afterwards — the Postgres is compiled to WebAssembly and runs
 inside the process, so it resets every time you stop it. Open `/` for the tour:
@@ -150,18 +156,27 @@ hackathon only in this version.
 `send` is the one that reaches people, so it is built to be run three times:
 
 ```bash
-community-agent send --event riverside-conf-27 --template welcome --to registered
-#   312 will get "…" (0 already sent, 2 opted out, of 314 in registered).
+community-agent send --event riverside-conf-27 --template reminder --to registered
+#   312 will get "See you at Riverside Conf 2027" (0 already sent, 2 opted out, of 314 in registered).
 #   One full message, as the first of them would get it: .data/previews/…
-community-agent send --event riverside-conf-27 --template welcome --to registered --test you@example.org
-community-agent send --event riverside-conf-27 --template welcome --to registered --send --confirm 312
+community-agent send --event riverside-conf-27 --template reminder --to registered --test you@example.org
+community-agent send --event riverside-conf-27 --template reminder --to registered --send --confirm 312
 ```
 
 The dry run writes one fully rendered message to `.data/previews/` to read.
 `--confirm` must equal the count the dry run would print at that moment, so a
 list that grew between the dry run and the send is refused rather than mailed.
-Segments are `registered`, `checked-in` and `not-checked-in`; templates live in
-`templates/`.
+Segments are `registered`, `checked-in` and `not-checked-in`.
+
+`reminder` is the one template shipped ready for `send`
+([`templates/reminder.txt`](templates/reminder.txt)): a subject line and a short
+body using `{{first_name}}`, `{{event_title}}`, `{{pass_url}}` and
+`{{unsubscribe_url}}`. Write your own as `templates/<name>.txt` in your project
+and send it with `--template <name>`; [`templates/README.md`](templates/README.md)
+has the format and the placeholders, and any other `{{…}}` stops the command
+before anything is read or sent. `welcome.txt` and `registration.txt` are used
+by other parts of the app (the hackathon team welcome and the registration
+confirmation), not by `send`.
 
 ### Importing from a ticketing tool
 

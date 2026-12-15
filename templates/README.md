@@ -22,7 +22,8 @@ community-agent send --event <slug> --template <name> --to <segment>
 ```
 
 `--template reminder` reads `templates/reminder.txt` in your project first, then
-the one shipped with community-agent. `--to` is one of:
+the one shipped with community-agent. `reminder.txt` is shipped ready to send;
+copy it into your project's `templates/` to change the wording. `--to` is one of:
 
 | Segment          | Who                                                   |
 | ---------------- | ----------------------------------------------------- |

@@ -59,3 +59,9 @@ test('a fresh clone with no config of its own demos the example', async () => {
   writeFileSync(join(dir, 'community.config.js'), 'export default {}')
   assert.equal(demoConfig({ env: {}, cwd: dir }), null)
 })
+
+test('DEMO_MODE is on only for 1 or true', async () => {
+  const { demoOn } = await import('../lib/demo-mode.js')
+  for (const v of ['1', 'true', 'TRUE', 'True']) assert.equal(demoOn({ DEMO_MODE: v }), true, v)
+  for (const v of [undefined, '', '0', 'false', 'FALSE', 'no', 'off']) assert.equal(demoOn({ DEMO_MODE: v }), false, String(v))
+})
