@@ -11,24 +11,36 @@ import { loadEnv } from '../lib/env.js'
 loadEnv()
 
 import { loadConfig } from '../lib/config.js'
+import { listEvents, forEvent } from '../lib/events.js'
 import { compose } from '../lib/mail/render.js'
 import { send } from '../lib/mail/index.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 
 const to = process.argv[2]
 const doSend = process.argv.includes('--send')
+const eventArg = process.argv.indexOf('--event')
+const eventSlug = eventArg > 0 ? process.argv[eventArg + 1] : null
 const once = process.argv.includes('--once')
 if (!to || to.startsWith('--')) {
-  console.log('usage: node bin/send-test.mjs <email> [--send] [--once]')
+  console.log('usage: node bin/send-test.mjs <email> [--event <slug>] [--send] [--once]')
   process.exit(1)
 }
 
 const config = await loadConfig()
-console.log(`config OK — ${config.event.name}, ${config.tracks.length} tracks, ` +
-            `${config.rubric.dimensions.length} rubric dimensions, mail via ${process.env.MAIL_PROVIDER || config.mail.provider}`)
+const events = listEvents(config)
+if (!events.length) {
+  console.log('config OK, but it lists no events yet — add one to `events` first.')
+  process.exit(1)
+}
+// The event named, or the first hackathon (the welcome is a team email), or
+// the first event of any kind.
+const view = forEvent(config, eventSlug || (events.find((e) => e.modules.teams) || events[0]).slug)
+console.log(`config OK — ${events.length} event(s); using ${view.event.title}, `
+            + `${view.tracks?.length ?? 0} tracks, ${view.rubric?.dimensions.length ?? 0} rubric dimensions, `
+            + `mail via ${process.env.MAIL_PROVIDER || config.mail.provider}`)
 
 const message = compose('welcome', {
-  event: config.event,
+  event: { ...view.event, url: `${String(config.site.url).replace(/\/+$/, '')}/events/${view.event.slug}` },
   team: { name: 'Test Team', code: 'TEAM-001' },
 })
 

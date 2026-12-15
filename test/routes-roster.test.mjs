@@ -61,9 +61,19 @@ test('registration is public, and refuses a row nobody could ever contact', { sk
   const { pg, handle } = await boot()
   try {
     const ok = await call(handle, 'POST', '/api/register', {
-      body: { name: 'Anitha R', email: 'anitha@example.org', payload: { institution: 'CIT' } },
+      body: { name: 'Anitha R', email: 'anitha@example.org', event: 'build-for-good-27', payload: { institution: 'CIT' } },
     })
     assert.equal(ok.status, 200, 'no token needed — registering is what a stranger does')
+
+    // The example runs three events, all taking registrations: naming none is
+    // ambiguous, and the answer says which ones there are.
+    const which = await call(handle, 'POST', '/api/register', {
+      body: { name: 'Anitha R', email: 'anitha@example.org' },
+    })
+    assert.equal(which.status, 400)
+    const w = await which.json()
+    assert.equal(w.error, 'event_required')
+    assert.deepEqual(w.events, ['what-testing-is-for', 'build-for-good-27', 'riverside-conf-27'])
 
     for (const body of [{ name: 'X' }, { email: 'x@y.z' }, {}]) {
       const bad = await call(handle, 'POST', '/api/register', { body })

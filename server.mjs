@@ -48,7 +48,8 @@ createServer(async (req, res) => {
   res.writeHead(response.status, Object.fromEntries(response.headers))
   res.end(Buffer.from(await response.arrayBuffer()))
 }).listen(port, () => {
-  console.log(`${config.event.name}`)
+  const n = config.events?.length ?? 0
+  console.log(`${config.site.name} — ${n} event${n === 1 ? '' : 's'}`)
   // Only print the scanner if it can actually be served. It is a build artefact
   // now, and a start-up banner offering a URL that answers 501 is the same
   // class of thing as a send that reports success it did not achieve.

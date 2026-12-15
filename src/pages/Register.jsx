@@ -59,6 +59,10 @@ export default function Register() {
         body: JSON.stringify({
           name,
           email,
+          // The event this form is for, from /register?event=<slug>. Left out,
+          // the server takes the only event open for registration, or says
+          // which ones there are.
+          event: new URLSearchParams(window.location.search).get('event') || undefined,
           // Anything beyond name and email travels in payload, unmodified.
           // The registrations table keeps exactly what the form gave it.
           payload: {

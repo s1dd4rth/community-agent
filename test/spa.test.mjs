@@ -117,8 +117,8 @@ test('each screen is titled with what it is and whose event it is', {
   skip: !isBuilt() && 'run `npm run build` to exercise this',
 }, async () => {
   // The built shell says "buildathon", the software's name. A deployment's
-  // tab should say what the reader runs instead — here, the example event.
+  // tab should say what the reader runs instead — here, the example community.
   const scan = await (await GET('/scan')).text()
-  assert.match(scan, /<title>Scanner · Build for Good 2027<\/title>/)
+  assert.match(scan, /<title>Scanner · Riverside Makers<\/title>/)
   assert.doesNotMatch(scan, /<title>buildathon/)
 })

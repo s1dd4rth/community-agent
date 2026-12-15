@@ -64,7 +64,7 @@ test('points-only is allowed — it used to silently do nothing', async () => {
     return Promise.resolve([{ id: 9, at: 'now' }])
   })
   const cfg = (await import('../lib/config.js'))
-  const full = Object.fromEntries((await cfg.loadConfig()).rubric.dimensions.map((d) => [d.id, 4]))
+  const full = Object.fromEntries((await cfg.loadConfig()).events.find((e) => e.slug === 'build-for-good-27').rubric.dimensions.map((d) => [d.id, 4]))
   const r = await mentors.save('T', { author: 'M', note: '', points: full })
   assert.equal(r.ok, true)
   _resetForTests()
@@ -107,10 +107,10 @@ test('a team that errors stays due and is reported, never dropped silently', asy
   })
   const errors = []
   const res = await coach.sweep(async () => { throw new Error('model timeout') },
-    { onError: (code, e) => errors.push([code, e.message]) })
+    { eventSlug: 'build-for-good-27', onError: (code, e) => errors.push([code, e.message]) })
   assert.equal(res.reviewed, 0)
   assert.equal(res.failed, 1)
-  assert.equal(errors[0][0], 'A')
+  assert.deepEqual(errors[0], ['A', 'model timeout'])
   assert.ok(res.remaining >= 1, 'still due, so the next run picks it up')
   _resetForTests()
 })

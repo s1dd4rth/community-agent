@@ -22,7 +22,7 @@ const { handle } = await import('../lib/http/app.js')
 _setResolverForTests({ resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] })
 const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
 
-const SLUG = 'making-things-people-keep'
+const SLUG = 'riverside-conf-27'
 const ORIGIN = 'https://example.org'
 const SITE = { name: 'Riverside Makers', url: ORIGIN }
 

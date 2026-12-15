@@ -20,11 +20,12 @@ process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
   site: {
     name: 'Example Meetup',
     url: 'https://www.example.org',
-    events: [
-      { slug: 'first-meetup', title: 'The First Meetup', start: '2027-05-01', time: '18:30', venue: 'Example Hall' },
-      { slug: 'second-meetup', title: 'The Second Meetup', start: '2027-06-05', time: '18:30' },
-    ],
-  },  mail: { from: 'Example Meetup <hello@example.org>', provider: 'console' },
+  },
+  events: [
+    { slug: 'first-meetup', title: 'The First Meetup', start: '2027-05-01', time: '18:30', venue: 'Example Hall' },
+    { slug: 'second-meetup', title: 'The Second Meetup', start: '2027-06-05', time: '18:30' },
+  ],
+  mail: { from: 'Example Meetup <hello@example.org>', provider: 'console' },
 })
 process.env.MAIL_PROVIDER = 'console'
 process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
