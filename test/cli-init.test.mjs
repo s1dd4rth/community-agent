@@ -193,15 +193,66 @@ test('event add refuses a slug that exists', async () => {
 })
 
 test('a bad --database-url is not written', async () => {
-  const io = scripted([], { connect: async () => { throw new Error('password authentication failed') } })
   const url = 'postgres://someone:hunter2@ep-example.neon.tech/db'
+  // A driver error that quotes the URL and the password, which real ones do.
+  const io = scripted([], { connect: async () => {
+    throw new Error(`password authentication failed for ${url} (password "hunter2")`)
+  } })
   assert.equal(await main(['init', '--yes', '--type', 'meetup', '--where', 'neon', '--database-url', url], io), 1)
-  const said = io.errors.join('\n')
+  const said = [...io.errors, ...io.lines].join('\n')
   assert.match(said, /password authentication failed/)
   assert.match(said, /neon\.tech/i)                     // the sign-up steps
-  assert.ok(!said.includes('hunter2'))
-  assert.ok(!existsSync(join(dir, '.env')) || !readFileSync(join(dir, '.env'), 'utf8').includes(url))
+  assert.ok(!said.includes('hunter2'), said)
+  assert.ok(!said.includes(url), said)
+  assert.ok(!existsSync(join(dir, '.env')))
   assert.ok(!existsSync(join(dir, 'community.config.js')))
+})
+
+test('a tables-step error never prints the database password', async () => {
+  const url = 'postgres://someone:hunter2@ep-example.neon.tech/db'
+  writeFileSync(join(dir, '.env'), `DATABASE_URL=${url}\n`)
+  const ensureTables = async () => {
+    throw new Error(`could not reach ${url}: password "hunter2" rejected`)
+  }
+  const io = scripted([], { ensureTables })
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--slug', 'meetup-may'], io), 1)
+  let said = [...io.errors, ...io.lines].join('\n')
+  assert.match(said, /tables were not created: could not reach <DATABASE_URL>: password "<password>" rejected/)
+  assert.ok(!said.includes('hunter2'), said)
+  assert.ok(!said.includes(url), said)
+
+  const add = scripted([], { ensureTables })
+  assert.equal(await main(['event', 'add', '--yes', '--type', 'meetup', '--slug', 'meetup-june'], add), 1)
+  said = [...add.errors, ...add.lines].join('\n')
+  assert.match(said, /tables were not created: could not reach <DATABASE_URL>/)
+  assert.ok(!said.includes('hunter2'), said)
+  assert.ok(!said.includes(url), said)
+})
+
+test('the .env.example placeholder DATABASE_URL counts as unset', async () => {
+  const placeholder = 'postgres://user:pass@host/db'
+  writeFileSync(join(dir, '.env'), `# copied from .env.example\nBADGE_SECRET=\nDATABASE_URL=${placeholder}\nMAIL_PROVIDER=console\n`)
+  // As the real command sees it: loadEnv has already put the placeholder in
+  // the environment.
+  process.env.DATABASE_URL = placeholder
+  const io = scripted()
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--where', 'local'], io), 0, io.errors.join('\n'))
+  const text = readFileSync(join(dir, '.env'), 'utf8')
+  assert.equal(readEnv().DATABASE_URL, 'pglite:./.data/community')
+  assert.equal(text.match(/^DATABASE_URL=/gm).length, 1)   // replaced in place, not appended
+  assert.ok(text.indexOf('DATABASE_URL=') < text.indexOf('MAIL_PROVIDER='))
+  assert.ok(existsSync(join(dir, '.data', 'community')))
+
+  // Interactively, the same placeholder means the where question is asked,
+  // and Neon asks for a real URL.
+  rmSync(join(dir, 'community.config.js'))
+  writeFileSync(join(dir, '.env'), `DATABASE_URL=${placeholder}\n`)
+  const real = 'postgres://me:secret@ep-real.neon.tech/db'
+  const ask = scripted(['Conference', 'Riverside', 'Conf', '', '2027-04-17', '', 'Asia/Kolkata', '', '',
+    'Neon (hosted Postgres)', real], { connect: async () => {}, ensureTables: async () => [] })
+  assert.equal(await main(['init'], ask), 0, ask.errors.join('\n'))
+  assert.ok(ask.asked.some((q) => q.question === 'Where should the data live?'))
+  assert.equal(readEnv().DATABASE_URL, real)
 })
 
 test('an unknown command prints usage and returns 2', async () => {
