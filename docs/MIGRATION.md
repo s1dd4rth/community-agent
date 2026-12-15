@@ -295,6 +295,68 @@ The `.env` keys that change are the two above: `HACKATHON_CONFIG` becomes
 Every other key (`DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, the mail keys)
 keeps its name.
 
+### Reshaping the config: one event becomes `events[]`
+
+A buildathon-agent config ran one event from blocks at the top level. A
+community-agent config runs any number, so those blocks move inside an entry
+of `events[]`, and the archive's `site.events` joins them there. The old keys
+are refused by name — `event`, `tracks`, `rubric`, `awards`, `scanKinds`,
+`milestones`, `modules` at the top level, and `site.events` — each with
+"<key> moved into events[] — see docs/MIGRATION.md (From buildathon-agent)",
+rather than validating with no events and every feature quietly off.
+
+Before (buildathon-agent):
+
+```js
+export default {
+  event: { name: 'Build for Good 2027', start: '2027-03-06', end: '2027-03-07',
+           timezone: 'Asia/Kolkata', venue: 'Your College, Your City' },
+  site: {
+    name: 'Riverside Makers', url: 'https://example.org',
+    events: [{ slug: 'making-things-people-keep', title: 'Making things people keep', start: '2027-04-18', format: 'meetup' }],
+  },
+  tracks: [{ id: 'health', label: 'Health' }],
+  rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+  awards: { /* … */ },
+  scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+  modules: { milestones: true, mentorNotes: true, coach: false },
+  milestones: [ /* … */ ],
+  coach: { provider: 'echo' },
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+After (community-agent):
+
+```js
+export default {
+  timezone: 'Asia/Kolkata',
+  site: { name: 'Riverside Makers', url: 'https://example.org' },
+  events: [
+    {
+      slug: 'build-for-good-27', type: 'hackathon', title: 'Build for Good 2027',
+      start: '2027-03-06', end: '2027-03-07', venue: 'Your College, Your City',
+      tracks: [{ id: 'health', label: 'Health' }],
+      rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+      awards: { /* … */ },
+      scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+      modules: { milestones: true, mentorNotes: true, coach: false },
+      milestones: [ /* … */ ],
+      coach: { provider: 'echo' },
+    },
+    // What was site.events: each archive entry is an event too.
+    { slug: 'making-things-people-keep', type: 'meetup', title: 'Making things people keep', start: '2027-04-18' },
+  ],
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+`event.name` becomes the event's `title`, and it needs a `slug` (the address
+of its page and the value every row of its data carries). `event.timezone`
+becomes the top-level `timezone`, which an event may override with its own.
+`type` decides which features start ticked; `modules` changes them per event.
+Use the slug you choose here in the SQL below.
+
 ### Upgrading a database that already has an event in it
 
 A buildathon-agent database ran one event, so its rows carry no event. Every

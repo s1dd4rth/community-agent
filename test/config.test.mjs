@@ -142,3 +142,28 @@ test('the file path still works when the environment is empty', async () => {
     _resetForTests()
   }
 })
+
+// I8. A buildathon-agent config kept its one event in top-level blocks. It
+// validated with zero events, and every feature was quietly off.
+test('I8: a buildathon-shaped config is rejected, each old block named with where it went', () => {
+  const old = {
+    timezone: 'Asia/Kolkata',
+    event: { name: 'Build for Good 2027', start: '2027-03-06', end: '2027-03-07' },
+    site: { name: 'Example Community', url: 'https://example.org', events: [{ slug: 'm', title: 'M', start: '2027-04-18' }] },
+    tracks: [{ id: 'a', label: 'A' }],
+    rubric: { dimensions: [{ id: 'x', label: 'X', weight: 1 }] },
+    awards: {},
+    scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+    milestones: [],
+    modules: { milestones: true },
+    mail: { from: 'E <e@x>', provider: 'console' },
+  }
+  let message = ''
+  try { validate(old) } catch (e) { message = e.message }
+  for (const key of ['event', 'tracks', 'rubric', 'awards', 'scanKinds', 'milestones', 'modules', 'site.events']) {
+    assert.ok(message.includes(`  ${key} moved into events[] — see docs/MIGRATION.md (From buildathon-agent)`), `${key}: ${message}`)
+  }
+  // One stray block is enough to refuse.
+  const c = base(); c.scanKinds = []
+  assert.throws(() => validate(c), /^Error: community\.config\.js is not valid:\n {2}scanKinds moved into events\[\]/)
+})
