@@ -191,6 +191,37 @@ test('a station or judge code minted for one event cannot be used at another', a
   assert.equal(judged.status, 403)
 })
 
+test('the feedback response rate counts only the invitations for that event', async () => {
+  const { ensureMailModel, recordSend } = await import('../lib/mail/sends.js')
+  const feedback = await import('../lib/feedback.js')
+  const { handle } = await import('../lib/http/app.js')
+  await ensureMailModel()
+  process.env.ADMIN_TOKEN = 'event-isolation-admin-token-0000'
+  for (const [ev, code] of [['h1', 'FB-0001'], ['h1', 'FB-0002'], ['h2', 'FB-0003'], ['h2', 'FB-0004'], ['h2', 'FB-0005'], ['h2', 'FB-0006']]) {
+    await pg.query(`insert into participants (event_slug, code, email, name) values ($1, $2, $3, 'Invited Person')`,
+      [ev, code, `${code.toLowerCase()}@example.org`])
+    await recordSend('feedback', code, `id-${code}`)
+  }
+  // A key that is no participant anywhere: a staff address.
+  await recordSend('feedback', 'staff@example.org', 'id-staff')
+  await feedback.submit('FB-0001', { ratings: { wifi: 4 }, eventSlug: 'h1' })
+  await feedback.submit('FB-0003', { ratings: { wifi: 2 }, eventSlug: 'h2' })
+
+  const rate = async (ev) => (await handle(new Request(`https://example.org/api/feedback/summary?event=${ev}`, {
+    headers: { authorization: `Bearer ${process.env.ADMIN_TOKEN}` },
+  }))).json()
+  const h1 = await rate('h1')
+  const h2 = await rate('h2')
+  assert.equal(h1.responses, 1)
+  assert.equal(h1.population, 2, 'h1 invited two people, not seven')
+  assert.equal(h1.responseRate, 50)
+  assert.equal(h2.population, 4)
+  assert.equal(h2.responseRate, 25)
+  // The invitation nobody can place is said, not silently dropped or counted.
+  assert.equal(h1.unattributed, 1)
+  assert.match(h1.populationNote, /1 invitation .* not .* participant/)
+})
+
 test('mentor points and the coach tolerate an event with no rubric', async () => {
   const t = await teams.create({ name: 'Unjudged', eventSlug: 'm1' })
   const note = await mentors.save(t.code, { author: 'Mentor', note: 'Good start', eventSlug: 'm1' })
