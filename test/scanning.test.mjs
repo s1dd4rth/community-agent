@@ -54,10 +54,11 @@ function db(person, { hasPrereq = false, inserted = true } = {}) {
 const ACTIVE = { code: 'T4G-0001', name: 'A', status: 'active', attributes: {}, team_attributes: {}, team_archived: false }
 const station = { name: 'desk', allowed_kinds: [] }
 const scan = (kind, extra = {}) => ({ code: 'T4G-0001', kind, manual: true, ...extra })
+const EV = { eventSlug: 'build-for-good-27' }
 
 test('a meal is refused when the person has not checked in', async () => {
   _setDbForTests(db(ACTIVE, { hasPrereq: false }))
-  const [r] = await recordScans(station, [scan('lunch_d1')])
+  const [r] = await recordScans(station, [scan('lunch_d1')], EV)
   assert.equal(r.status, 'missing_prerequisite')
   _resetForTests()
 })
@@ -69,11 +70,12 @@ test('check-in is processed before a meal in the SAME batch', async () => {
   _setDbForTests((strings, ...v) => {
     const q = strings.join('?').replace(/\s+/g, ' ')
     if (q.includes('from participants p left join teams t')) return Promise.resolve([ACTIVE])
-    if (q.includes('select 1 from scans')) return Promise.resolve(seen.has(v[1]) ? [{}] : [])
-    if (q.includes('insert into scans')) { seen.add(v[1]); return Promise.resolve([{ id: 1, scanned_at: 'T' }]) }
+    // v[0] is the event; v[2] the kind, in both the prerequisite read and the insert.
+    if (q.includes('select 1 from scans')) return Promise.resolve(seen.has(v[2]) ? [{}] : [])
+    if (q.includes('insert into scans')) { seen.add(v[2]); return Promise.resolve([{ id: 1, scanned_at: 'T' }]) }
     return Promise.resolve([])
   })
-  const out = await recordScans(station, [scan('lunch_d1'), scan('checkin')])
+  const out = await recordScans(station, [scan('lunch_d1'), scan('checkin')], EV)
   assert.equal(out[1].status, 'recorded', 'check-in recorded')
   assert.equal(out[0].status, 'recorded', 'lunch recorded because check-in went first')
   // And results come back in INPUT order, or the scanner strands its queue.
@@ -84,21 +86,21 @@ test('check-in is processed before a meal in the SAME batch', async () => {
 
 test('a withdrawn badge is refused', async () => {
   _setDbForTests(db({ ...ACTIVE, status: 'withdrawn' }))
-  const [r] = await recordScans(station, [scan('checkin')])
+  const [r] = await recordScans(station, [scan('checkin')], EV)
   assert.equal(r.status, 'withdrawn')
   _resetForTests()
 })
 
 test('a member of an archived team is refused', async () => {
   _setDbForTests(db({ ...ACTIVE, team_archived: true }))
-  const [r] = await recordScans(station, [scan('checkin')])
+  const [r] = await recordScans(station, [scan('checkin')], EV)
   assert.equal(r.status, 'withdrawn')
   _resetForTests()
 })
 
 test('a station only records the kinds it is scoped to', async () => {
   _setDbForTests(db(ACTIVE))
-  const [r] = await recordScans({ name: 'lunch desk', allowed_kinds: ['lunch_d1'] }, [scan('goodies')])
+  const [r] = await recordScans({ name: 'lunch desk', allowed_kinds: ['lunch_d1'] }, [scan('goodies')], EV)
   assert.equal(r.status, 'not_allowed')
   _resetForTests()
 })

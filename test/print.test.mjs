@@ -39,24 +39,25 @@ async function seed(sql) {
   // refused. bin/setup.mjs creates all of them; a test that creates only some
   // is testing a database no real deployment has.
   await S.ensureJudgingSchema()
-  await sql`insert into teams (code, name, track, status, attributes)
-            values ('TEAM-001', 'Kaveri', 'health', 'validated', '{"table":"12","room":"202"}'::jsonb)`
-  await sql`insert into teams (code, name, status) values ('TEAM-002', 'Noyyal', 'forming')`
+  await sql`insert into teams (event_slug, code, name, track, status, attributes)
+            values ('build-for-good-27', 'TEAM-001', 'Kaveri', 'health', 'validated', '{"table":"12","room":"202"}'::jsonb)`
+  await sql`insert into teams (event_slug, code, name, status) values ('build-for-good-27', 'TEAM-002', 'Noyyal', 'forming')`
   const [a] = await sql`select id from teams where code = 'TEAM-001'`
   const [b] = await sql`select id from teams where code = 'TEAM-002'`
 
-  await sql`insert into participants (code, email, name, team_id, attributes)
-            values ('T4G-0001', 'a@example.org', 'Anitha R', ${a.id}, '{"institution":"A College"}'::jsonb)`
-  await sql`insert into participants (code, email, name, team_id)
-            values ('T4G-0002', 'b@example.org', 'Bala S', ${b.id})`
+  await sql`insert into participants (event_slug, code, email, name, team_id, attributes)
+            values ('build-for-good-27', 'T4G-0001', 'a@example.org', 'Anitha R', ${a.id}, '{"institution":"A College"}'::jsonb)`
+  await sql`insert into participants (event_slug, code, email, name, team_id)
+            values ('build-for-good-27', 'T4G-0002', 'b@example.org', 'Bala S', ${b.id})`
   // Registered, never joined a team, never arrived.
-  await sql`insert into participants (code, email, name) values ('T4G-0003', 'c@example.org', 'Chitra M')`
-  await sql`insert into participants (code, email, name, status)
-            values ('T4G-0004', 'd@example.org', 'Divya K', 'withdrawn')`
+  await sql`insert into participants (event_slug, code, email, name) values ('build-for-good-27', 'T4G-0003', 'c@example.org', 'Chitra M')`
+  await sql`insert into participants (event_slug, code, email, name, status)
+            values ('build-for-good-27', 'T4G-0004', 'd@example.org', 'Divya K', 'withdrawn')`
 
+  // Every row is the example hackathon's: printing is for one event.
   // Only two of them actually turned up.
-  await sql`insert into scans (participant_code, kind, station) values ('T4G-0001', 'checkin', 'Gate A')`
-  await sql`insert into scans (participant_code, kind, station) values ('T4G-0002', 'checkin', 'Gate A')`
+  await sql`insert into scans (event_slug, participant_code, kind, station) values ('build-for-good-27', 'T4G-0001', 'checkin', 'Gate A')`
+  await sql`insert into scans (event_slug, participant_code, kind, station) values ('build-for-good-27', 'T4G-0002', 'checkin', 'Gate A')`
 }
 
 const withDb = async (fn) => {

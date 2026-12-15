@@ -23,10 +23,12 @@ test('one bad field does not throw away the good answers', async () => {
   await submit('T4G-0001', {
     ratings: { wifi: 4, food: 99, venue: 'good', mentors: 5, nonsense: 3 },
     answers: { useful: '  mentors  ', notAQuestion: 'x' },
+    eventSlug: 'build-for-good-27',
   })
-  const ratings = JSON.parse(saved[2])
+  assert.equal(saved[0], 'build-for-good-27')
+  const ratings = JSON.parse(saved[3])
   assert.deepEqual(ratings, { wifi: 4, mentors: 5 })
-  assert.deepEqual(JSON.parse(saved[3]), { useful: 'mentors' })
+  assert.deepEqual(JSON.parse(saved[4]), { useful: 'mentors' })
   _resetForTests()
 })
 
@@ -37,7 +39,7 @@ test('the summary reports the response rate, not just the average', async () => 
     { role: 'participant', ratings: { wifi: 1 }, answers: { friction: 'wifi died' } },
     { role: 'participant', ratings: { wifi: 5 }, answers: {} },
   ]))
-  const s = await summary({ population: 372 })
+  const s = await summary({ population: 372, eventSlug: 'build-for-good-27' })
   assert.equal(s.responses, 2)
   assert.equal(s.responseRate, 0.5)
   const wifi = s.ratings.find((r) => r.id === 'wifi')

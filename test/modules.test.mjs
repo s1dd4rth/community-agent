@@ -65,7 +65,7 @@ test('points-only is allowed — it used to silently do nothing', async () => {
   })
   const cfg = (await import('../lib/config.js'))
   const full = Object.fromEntries((await cfg.loadConfig()).events.find((e) => e.slug === 'build-for-good-27').rubric.dimensions.map((d) => [d.id, 4]))
-  const r = await mentors.save('T', { author: 'M', note: '', points: full })
+  const r = await mentors.save('T', { author: 'M', note: '', points: full, eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, true)
   _resetForTests()
 })
@@ -73,7 +73,7 @@ test('points-only is allowed — it used to silently do nothing', async () => {
 test('a partial rating is refused, not stored as a low score', async () => {
   await fakeConfig()
   _setDbForTests(() => Promise.resolve([]))
-  const r = await mentors.save('T', { author: 'M', note: 'ok', points: { impact: 5 } })
+  const r = await mentors.save('T', { author: 'M', note: 'ok', points: { impact: 5 }, eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, false)
   assert.match(r.error, /Set every dimension or none/)
   _resetForTests()
@@ -82,7 +82,7 @@ test('a partial rating is refused, not stored as a low score', async () => {
 test('an empty note with no points is refused with a usable message', async () => {
   await fakeConfig()
   _setDbForTests(() => Promise.resolve([]))
-  const r = await mentors.save('T', { author: 'M', note: '   ' })
+  const r = await mentors.save('T', { author: 'M', note: '   ', eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, false)
   assert.match(r.error, /write a note, or set all the points/)
   _resetForTests()

@@ -73,7 +73,10 @@ export default function FeedbackSummary() {
 
   const load = useCallback(async (tk) => {
     try {
-      const r = await fetch('/api/feedback/summary', { headers: { Authorization: `Bearer ${tk}` } })
+      // Feedback is per event: pass on the one this page was opened for.
+      const event = new URLSearchParams(window.location.search).get('event')
+      const q = event ? `?event=${encodeURIComponent(event)}` : ''
+      const r = await fetch(`/api/feedback/summary${q}`, { headers: { Authorization: `Bearer ${tk}` } })
       if (r.status === 401) {
         sessionStorage.removeItem(KEY)
         setToken('')

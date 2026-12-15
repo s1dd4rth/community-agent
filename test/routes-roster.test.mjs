@@ -112,7 +112,7 @@ test('a team can be created, listed, and given a member', { skip }, async () => 
     assert.ok(listed.teams.some((t) => t.code === team.code))
 
     const { db } = await import('../lib/db.js')
-    await db()`insert into participants (code, email, name) values ('P1','p1@example.org','Bharath S')`
+    await db()`insert into participants (event_slug, code, email, name) values ('build-for-good-27','P1','p1@example.org','Bharath S')`
 
     const added = await call(handle, 'POST', '/api/teams/members', {
       token: ADMIN, body: { team: team.code, participant: 'P1' },
