@@ -1,4 +1,5 @@
 subject: {{ team.name }} — you're in, here's what happens next
+
 Hi {{ team.name }},
 
 You are registered for {{ event.title }} at {{ event.venue }}, {{ event.start }}.

@@ -1,0 +1,232 @@
+// `community-agent send`, driven through main() with a scripted io, PGlite and
+// the console mail provider. The command reaches real people, so what is under
+// test is mostly what it refuses to do: send without --confirm, send on a count
+// that has gone stale, send a template with a hole in it.
+import { test, before, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
+import { _setDbForTests } from '../lib/db.js'
+import { ensureSchema } from '../lib/schema.js'
+import { ensureMailModel } from '../lib/mail/sends.js'
+import { segment, firstName } from '../lib/segments.js'
+import { main } from '../lib/cli/index.js'
+
+let pg
+before(async () => {
+  pg = new PGlite()
+  _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, s, i) => a + s + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await pg.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await pg.query(text, vals)).rows
+  })
+  await ensureSchema()
+  await ensureMailModel()
+})
+
+const CONFIG = JSON.stringify({
+  timezone: 'Asia/Kolkata',
+  site: { name: 'Example Community', url: 'https://example.org' },
+  mail: { from: 'Example <hello@example.org>', provider: 'console', replyTo: 'hello@example.org' },
+  events: [
+    { slug: 'summit', type: 'conference', title: 'Example Summit', start: '2027-03-06', modules: { checkin: true } },
+    { slug: 'evening', type: 'meetup', title: 'An Evening', start: '2027-04-01', modules: { checkin: false } },
+  ],
+})
+const TEMPLATE = 'subject: See you at {{event_title}}\n\nHi {{first_name}},\n\nYour pass: {{pass_url}}\n\nLeave: {{unsubscribe_url}}\n'
+
+const saved = {}
+const ENV = ['COMMUNITY_CONFIG_JSON', 'BADGE_SECRET', 'MAIL_PROVIDER', 'DATABASE_URL']
+let dir
+let printed
+let realLog
+beforeEach(async () => {
+  for (const k of ENV) saved[k] = process.env[k]
+  process.env.COMMUNITY_CONFIG_JSON = CONFIG
+  process.env.BADGE_SECRET = 'a-test-secret-of-enough-length'
+  delete process.env.MAIL_PROVIDER
+  delete process.env.DATABASE_URL
+  await pg.exec('delete from checkins; delete from registrations; delete from mail_sends; delete from mail_optouts')
+  dir = mkdtempSync(join(tmpdir(), 'community-send-'))
+  mkdirSync(join(dir, 'templates'))
+  writeFileSync(join(dir, 'templates', 'reminder.txt'), TEMPLATE)
+  // The console provider prints each message it "sends"; counting its TO lines
+  // counts what actually went out.
+  printed = []
+  realLog = console.log
+  console.log = (...a) => printed.push(a.join(' '))
+})
+afterEach(() => {
+  console.log = realLog
+  rmSync(dir, { recursive: true, force: true })
+  for (const k of ENV) {
+    if (saved[k] === undefined) delete process.env[k]
+    else process.env[k] = saved[k]
+  }
+})
+
+const io = () => { const lines = []; const errors = []; return { cwd: dir, lines, errors, out: (l) => lines.push(l), err: (l) => errors.push(l) } }
+const sentCount = () => printed.filter((l) => /\nTO {6}/.test(l)).length
+const ledger = async () => (await pg.query('select kind, recipient_key from mail_sends order by recipient_key')).rows
+const register = (email, name, slug = 'summit') =>
+  pg.query('insert into registrations (email, name, event_slug) values ($1, $2, $3) returning id', [email, name, slug])
+const three = async () => {
+  await register('asha@example.org', 'ASHA RAO')
+  await register('bala@example.org', 'bala k')
+  await register('chitra@example.org', 'Chitra')
+}
+const args = (...extra) => ['send', '--event', 'summit', '--template', 'reminder', '--to', 'registered', ...extra]
+
+test('a dry run sends nothing and writes one preview', async () => {
+  await three()
+  const t = io()
+  assert.equal(await main(args(), t), 0, t.errors.join('\n'))
+  const out = t.lines.join('\n')
+  assert.match(out, /^3 will get "See you at Example Summit" \(0 already sent, 0 opted out, of 3 in registered\)\.$/m)
+  assert.doesNotMatch(out, /@example\.org|ASHA|bala|Chitra/i)
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+  const path = join(dir, '.data', 'previews', 'summit-reminder.txt')
+  assert.ok(existsSync(path))
+  assert.match(out, new RegExp(`${path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}.*one recipient's address`))
+  const preview = readFileSync(path, 'utf8')
+  assert.match(preview, /^From: Example <hello@example\.org>$/m)
+  assert.match(preview, /^To: asha@example\.org$/m)
+  assert.match(preview, /^Subject: See you at Example Summit$/m)
+  assert.match(preview, /^List-Unsubscribe: <https:\/\/example\.org\/unsubscribe\?/m)
+  assert.match(preview, /^Hi Asha,$/m)
+  assert.match(preview, /Your pass: https:\/\/example\.org\/pass\?r=\d+&s=[0-9a-f]{16}/)
+  assert.match(preview, /Leave: https:\/\/example\.org\/unsubscribe\?e=/)
+})
+
+test('--send without --confirm refuses', async () => {
+  await three()
+  const t = io()
+  assert.equal(await main(args('--send'), t), 1)
+  assert.match(t.errors.join('\n'), /^--confirm must be 3, the number right now\.$/m)
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+})
+
+test('a registration arriving after the dry run makes the old confirm stale', async () => {
+  await three()
+  const dry = io()
+  assert.equal(await main(args(), dry), 0)
+  assert.match(dry.lines.join('\n'), /^3 will get/m)
+  await register('deepa@example.org', 'Deepa')
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '3'), t), 1)
+  assert.match(t.errors.join('\n'), /^--confirm must be 4, the number right now\.$/m)
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+})
+
+test('a second send skips everyone already sent', async () => {
+  await three()
+  const a = io()
+  assert.equal(await main(args('--send', '--confirm', '3'), a), 0, a.errors.join('\n'))
+  assert.ok(a.lines.includes('Sent 3 of 3. Failed 0.'))
+  assert.equal(sentCount(), 3)
+  assert.deepEqual((await ledger()).map((r) => [r.kind, r.recipient_key]), [
+    ['summit:reminder', 'asha@example.org'], ['summit:reminder', 'bala@example.org'], ['summit:reminder', 'chitra@example.org'],
+  ])
+
+  await register('deepa@example.org', 'Deepa')
+  const dry = io()
+  assert.equal(await main(args(), dry), 0)
+  assert.match(dry.lines.join('\n'), /^1 will get "See you at Example Summit" \(3 already sent, 0 opted out, of 4 in registered\)\.$/m)
+  const b = io()
+  assert.equal(await main(args('--send', '--confirm', '1'), b), 0, b.errors.join('\n'))
+  assert.ok(b.lines.includes('Sent 1 of 1. Failed 0.'))
+  assert.equal(sentCount(), 4)
+})
+
+test('opted-out addresses are counted and not sent', async () => {
+  await three()
+  await pg.query("insert into mail_optouts (email, source) values ('bala@example.org', 'test')")
+  const dry = io()
+  assert.equal(await main(args(), dry), 0)
+  assert.match(dry.lines.join('\n'), /^2 will get "See you at Example Summit" \(0 already sent, 1 opted out, of 3 in registered\)\.$/m)
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '2'), t), 0, t.errors.join('\n'))
+  assert.ok(t.lines.includes('Sent 2 of 2. Failed 0.'))
+  assert.equal(printed.filter((l) => l.includes('bala@example.org')).length, 0)
+  assert.deepEqual((await ledger()).map((r) => r.recipient_key), ['asha@example.org', 'chitra@example.org'])
+})
+
+test('an unknown placeholder fails before sending', async () => {
+  await three()
+  writeFileSync(join(dir, 'templates', 'reminder.txt'), 'subject: Hello\n\nHi {{first_name}}, your seat is {{seat_number}}.\n')
+  for (const extra of [[], ['--send', '--confirm', '3']]) {
+    const t = io()
+    assert.equal(await main(args(...extra), t), 1)
+    assert.match(t.errors.join('\n'), /\{\{seat_number\}\}/)
+  }
+  assert.equal(sentCount(), 0)
+  assert.deepEqual(await ledger(), [])
+  assert.ok(!existsSync(join(dir, '.data', 'previews', 'summit-reminder.txt')))
+})
+
+test('--test sends one copy, marked, to that address only, and records nothing', async () => {
+  await three()
+  const t = io()
+  assert.equal(await main(args('--test', 'organiser@example.org'), t), 0, t.errors.join('\n'))
+  assert.equal(sentCount(), 1)
+  const shown = printed.join('\n')
+  assert.match(shown, /TO {6}organiser@example\.org/)
+  assert.match(shown, /SUBJECT \[TEST\] See you at Example Summit/)
+  assert.doesNotMatch(shown, /TO {6}(asha|bala|chitra)@/)
+  assert.deepEqual(await ledger(), [])
+})
+
+test('checked-in and not-checked-in split the registrations', async () => {
+  await three()
+  const { rows: [{ id }] } = await pg.query("select id from registrations where email = 'bala@example.org'")
+  await pg.query("insert into checkins (registration_id, event_slug, desk) values ($1, 'summit', 'door')", [id])
+  assert.deepEqual((await segment('summit', 'checked-in')).map((r) => r.email), ['bala@example.org'])
+  assert.deepEqual((await segment('summit', 'not-checked-in')).map((r) => r.email), ['asha@example.org', 'chitra@example.org'])
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'reminder', '--to', 'checked-in'], t), 0, t.errors.join('\n'))
+  assert.match(t.lines.join('\n'), /^1 will get .* of 1 in checked-in\)\.$/m)
+})
+
+test('a segment is distinct by address, whatever its case', async () => {
+  await three()
+  await register('ASHA@example.org', 'Asha again')
+  await register('asha@example.org', 'Other event', 'evening')
+  assert.deepEqual((await segment('summit', 'registered')).map((r) => r.email.toLowerCase()),
+    ['asha@example.org', 'bala@example.org', 'chitra@example.org'])
+})
+
+test('a check-in segment for an event without check-in refuses', async () => {
+  await register('asha@example.org', 'Asha', 'evening')
+  writeFileSync(join(dir, 'templates', 'plain.txt'), 'subject: Hello\n\nHi {{first_name}}. {{unsubscribe_url}}\n')
+  for (const to of ['checked-in', 'not-checked-in']) {
+    const t = io()
+    assert.equal(await main(['send', '--event', 'evening', '--template', 'plain', '--to', to], t), 1)
+    assert.match(t.errors.join('\n'), /check-in is off for evening/)
+  }
+})
+
+test('usage errors exit 2', async () => {
+  for (const argv of [
+    ['send', '--event', 'summit', '--template', 'reminder'],
+    ['send', '--event', 'summit', '--template', 'reminder', '--to', 'everyone'],
+    ['send', '--event', 'summit', '--template', '../secrets', '--to', 'registered'],
+    [...args('--test', 'organiser@example.org', '--send', '--confirm', '0')],
+  ]) {
+    const t = io()
+    assert.equal(await main(argv, t), 2, argv.join(' '))
+  }
+})
+
+test('first_name is the first word, title-cased only when shouted or whispered', () => {
+  assert.equal(firstName('ARUL KUMAR'), 'Arul')
+  assert.equal(firstName('bala k'), 'Bala')
+  assert.equal(firstName('McKenzie Rao'), 'McKenzie')
+  assert.equal(firstName('anne-marie'), 'Anne-Marie')
+  assert.equal(firstName('  '), 'there')
+  assert.equal(firstName(null), 'there')
+})

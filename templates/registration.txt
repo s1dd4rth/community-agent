@@ -1,4 +1,5 @@
 subject: You're registered — {{ event.title }}
+
 Hi {{ person.name }},
 
 You are registered for {{ event.title }}, on {{ event.when }}.

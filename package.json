@@ -31,7 +31,8 @@
     "community.config.example.js",
     "lib",
     "public",
-    "server.mjs"
+    "server.mjs",
+    "templates"
   ],
   "bin": {
     "community-agent": "bin/community-agent.mjs"

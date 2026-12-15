@@ -1,0 +1,69 @@
+# Templates
+
+One file per message, so the subject and the body are edited in the same place.
+
+```
+subject: See you at {{event_title}} on Saturday
+
+Hi {{first_name}},
+
+Doors open at 9. Your door pass, to open on your phone at the entrance:
+{{pass_url}}
+
+To stop hearing from us: {{unsubscribe_url}}
+```
+
+The first line is `subject: …`. Then a blank line, then the body, as plain text.
+
+## Sending one with `community-agent send`
+
+```
+community-agent send --event <slug> --template <name> --to <segment>
+```
+
+`--template reminder` reads `templates/reminder.txt` in your project first, then
+the one shipped with community-agent. `--to` is one of:
+
+| Segment          | Who                                                   |
+| ---------------- | ----------------------------------------------------- |
+| `registered`     | everyone registered for the event                     |
+| `checked-in`     | everyone checked in at the door (check-in must be on) |
+| `not-checked-in` | everyone registered and not checked in (likewise)     |
+
+Each address gets one message, however many times it registered.
+
+Without `--send` nothing is sent. The command prints how many people would get
+the message and why the rest would not, and writes one complete message (headers
+and body, as the first recipient would get it) to
+`.data/previews/<event>-<template>.txt`. That file contains one person's address.
+
+- `--test you@example.org` sends one copy to that address only, with `[TEST] `
+  in front of the subject. It is not recorded, so it does not count as sent.
+- `--send --confirm <N>` sends, where `N` is the count the dry run prints. The
+  count is worked out again at the moment of sending; if anybody has registered,
+  opted out or been sent it since, the numbers differ and nothing is sent.
+
+Everyone who has been sent a template for an event is skipped next time, so
+running the same send twice writes to each person once. People who have
+unsubscribed are counted and never written to.
+
+## Placeholders
+
+| Placeholder           | Becomes                                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------- |
+| `{{first_name}}`      | the first word of the registered name; capitalised if the name was typed all in one case; `there` if there is no name |
+| `{{event_title}}`     | the event's title from `community.config.js`                                              |
+| `{{pass_url}}`        | the person's own signed door pass; needs check-in on for the event                       |
+| `{{unsubscribe_url}}` | the person's own signed unsubscribe link                                                  |
+
+Any other `{{…}}` stops the command before anything is read or sent, naming it.
+Every message also carries `List-Unsubscribe` headers, so mail clients show
+their own unsubscribe button; putting `{{unsubscribe_url}}` in the body as well
+is still the kind thing to do.
+
+## The other templates here
+
+`registration.txt` (the registration confirmation) and `welcome.txt` (the
+hackathon team welcome, used by `mail:test`) are sent by the platform itself, not
+by `send`. They use dotted names such as `{{ event.title }}` and
+`{{ person.name }}`, filled in by the code that sends them.
