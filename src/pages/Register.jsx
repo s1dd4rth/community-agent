@@ -38,13 +38,17 @@ function Register({ event }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
+  // Set when the server thinks the address has a typo; holds its suggestion.
+  const [typo, setTypo] = useState(null)
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
 
-  const submit = useCallback(async (e) => {
-    e.preventDefault()
+  // `override` carries the answer to "did you mean": a replacement address, or
+  // confirmEmail to keep exactly what was typed.
+  const submit = useCallback(async (e, override = {}) => {
+    e?.preventDefault?.()
     const name = form.name.trim()
-    const email = form.email.trim()
+    const email = (override.email ?? form.email).trim()
     // Checked here so the message arrives without a round trip, and checked
     // again on the server because this one can be skipped.
     if (!name || !email) {
@@ -53,6 +57,7 @@ function Register({ event }) {
     }
     setBusy(true)
     setError(null)
+    setTypo(null)
     try {
       const r = await fetch('/api/register', {
         method: 'POST',
@@ -60,6 +65,7 @@ function Register({ event }) {
         body: JSON.stringify({
           name,
           email,
+          ...(override.confirmEmail ? { confirmEmail: true } : {}),
           // The event this form is for: /register?event=<slug>, the only one
           // that can take it, or the one chosen before the form appeared.
           event: event || undefined,
@@ -72,6 +78,11 @@ function Register({ event }) {
         }),
       })
       const d = await r.json().catch(() => ({}))
+      if (d.error === 'email_typo' && d.suggestion) {
+        setBusy(false)
+        setTypo({ suggestion: d.suggestion, typed: email })
+        return
+      }
       if (!r.ok || !d.ok) {
         setBusy(false)
         setError(d.error === 'name_and_email_required'
@@ -115,6 +126,38 @@ function Register({ event }) {
       <p style={{ color: C.dim, lineHeight: 1.6, margin: '0 0 26px' }}>
         Two things are required. The rest helps us plan and you can skip all of it.
       </p>
+
+      {typo && (
+        <div role="alert" style={{
+          background: '#fff8e1', border: '1px solid #f0d98c', padding: '12px 14px',
+          borderRadius: 8, marginBottom: 18, lineHeight: 1.55,
+        }}>
+          <p style={{ margin: '0 0 10px' }}>
+            Did you mean <strong>{typo.suggestion}</strong>?
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button" disabled={busy}
+              onClick={() => {
+                setForm((f) => ({ ...f, email: typo.suggestion }))
+                submit(null, { email: typo.suggestion })
+              }}
+              style={{ padding: '10px 14px', fontSize: 15, borderRadius: 8, border: 'none',
+                cursor: 'pointer', background: C.accent, color: '#fff' }}
+            >
+              Use {typo.suggestion}
+            </button>
+            <button
+              type="button" disabled={busy}
+              onClick={() => submit(null, { confirmEmail: true })}
+              style={{ padding: '10px 14px', fontSize: 15, borderRadius: 8,
+                border: `1px solid ${C.line}`, cursor: 'pointer', background: C.card, color: C.text }}
+            >
+              Keep {typo.typed}
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p role="alert" style={{

@@ -183,3 +183,31 @@ test('a past event shows no form, because there is nothing to register for', asy
   const page = await (await GET('/events/what-testing-is-for')).text()
   assert.doesNotMatch(page, /<form class="register"/)
 })
+
+const api = (body) => handle(new Request(`${ORIGIN}/api/register`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+}))
+
+test('register refuses a typo once and accepts it when confirmed', async () => {
+  const body = { name: 'Typo Person', email: 'typo@gmail.con', event: SLUG }
+  const first = await api(body)
+  assert.equal(first.status, 422)
+  assert.deepEqual(await first.json(), { ok: false, error: 'email_typo', suggestion: 'typo@gmail.com' })
+  const [{ n: before }] = await rows("select count(*)::int as n from registrations where email='typo@gmail.con'")
+  assert.equal(before, 0, 'nothing recorded on the refusal')
+
+  const second = await api({ ...body, confirmEmail: true })
+  assert.equal(second.status, 200)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where email='typo@gmail.con'")
+  assert.equal(n, 1)
+
+  const fixed = await api({ ...body, email: 'typo@gmail.com' })
+  assert.equal(fixed.status, 200)
+})
+
+test('a registration from the form has source site and status confirmed', async () => {
+  const r = await api({ name: 'Site Person', email: 'site@example.org', event: SLUG })
+  assert.equal(r.status, 200)
+  const [row] = await rows("select source, status from registrations where email='site@example.org'")
+  assert.deepEqual({ ...row }, { source: 'site', status: 'confirmed' })
+})
