@@ -1,12 +1,51 @@
-# Running an event with an agent
+# Running community events with an agent
 
-This platform is built to be operated by a person **and** an AI agent working
-together. The modules are small, the arguments are explicit, and every
-destructive path is gated — not because agents are careless, but because the
-consequences here are people: a badge that will not scan, a meal somebody is
-refused, an email to four hundred students that cannot be recalled.
+community-agent is built to be operated by a person **and** an AI agent working
+together, for meetups, conferences and hackathons. The modules are small, the
+arguments are explicit, and every destructive path is gated — not because agents
+are careless, but because the consequences here are people: a pass that will
+not scan, a meal somebody is refused, an email to four hundred people that
+cannot be recalled.
 
 This file is the operating brief. If you are an agent, read it before acting.
+
+## The commands
+
+`npx community-agent <command>`, or `node bin/community-agent.mjs <command>` in
+a clone. `--help` after any command prints its options.
+
+| Command | What it does | Reaches people? |
+|---|---|---|
+| `init` | Writes `community.config.js` and `.env`, creates the tables. Re-runnable. | No |
+| `event add` | Adds an event to `community.config.js`. | No |
+| `setup` | Creates the tables the config's events need. Re-run after switching a feature on. | No |
+| `import --event <slug> --csv <file> --map <name>` | Adds ticketing buyers as registrations. Dry run unless `--commit`. | No, but it writes rows: show the dry run first |
+| `status [--event <slug>]` | Per-event figures, each with its total. | No |
+| `send --event <slug> --template <name> --to <segment>` | Emails one segment. Dry run unless `--send --confirm <N>`. | **Yes** |
+| `mail:test <address>` | One test message to one address. | Yes, to that address |
+| `key:check` | Checks this machine's signing key matches the server's. | No |
+
+`npm run demo` starts a seeded, in-memory instance with every event in the
+config. Nothing in it is real and nothing in it can reach anyone.
+
+## Every command that reaches people runs dry first
+
+`send` (and anything like it added later) prints what it would do and sends
+nothing unless given `--send`, and `--send` is refused unless
+`--confirm <N>` equals the count the dry run prints at that moment. So:
+
+1. **Dry run.** `community-agent send --event <slug> --template <name> --to <segment>`.
+   It prints the count and the subject, and writes one full rendered message to
+   a preview file under `.data/previews/`.
+2. **Show a human** the count, the subject and that preview file. Optionally
+   send one copy to them with `--test <their address>`.
+3. **Wait for their yes** to that count.
+4. Only then `--send --confirm <N>`, with the `N` they saw. If the count has
+   moved since the dry run, the command refuses; dry run again and show the new
+   count rather than editing `N` to match.
+
+Never pick `N` yourself from a dry run nobody looked at. The confirm flag exists
+so that a person has seen the number before it goes.
 
 ## The one rule everything else follows from
 
@@ -36,8 +75,10 @@ you would need in order to.
 
 ## What you must confirm with a human first
 
-- **Sending mail to participants.** Any of it. Show the recipient count, the
-  subject, and the full body of at least one message, then wait.
+- **Sending mail to participants, registrants, speakers or anyone else.** Any of
+  it. Show the recipient count, the subject, and the full body of at least one
+  message (the dry run's preview file), then wait.
+- **Importing a CSV with `--commit`.** Show the dry run's counts first.
 - **Retiring or disabling a person or team.** Never silently. It goes through
   the recorded path with a reason so it can be undone, and a human decides.
 - **Anything that creates public artefacts** — repositories, published pages.
@@ -61,7 +102,8 @@ const links = await linksFor(site, codes)
 await sendBatch(messages, { dryRun: true })
 ```
 
-Then send, and **read the result object**. `sent` is the number confirmed by the
+From the command line, `send` does the second check for you (it is the dry run
+above). Then send, and **read the result object**. `sent` is the number confirmed by the
 provider. `failed` is a list, and it is not decoration — those people did not
 get the message. `unattempted` means a daily quota stopped the run partway, and
 `retryAt` says when it lifts. Retrying a quota before then can push the window
@@ -118,6 +160,7 @@ above about sending applies to switching it on.
 
 | Task | Call |
 |---|---|
+| Who registered and who came, per event | `community-agent status` |
 | The floor, right now | `ops.snapshot()` |
 | Was a closure wrong? | `ops.wronglyClosed()` — run after every meal service |
 | Can this panel judge these teams? | `judging.capacity({ teams, judges, windowMinutes, judgesPerTeam })` |

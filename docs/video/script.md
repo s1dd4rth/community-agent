@@ -1,5 +1,10 @@
 # Explainer — script
 
+*History: this is the buildathon-agent explainer, recorded before the project
+became community-agent and covered meetups and conferences. It describes the
+hackathon half only and is kept as it was cut. A community-agent explainer has
+not been made.*
+
 Roughly two minutes. Written to be read aloud at an unhurried pace; the timings
 in `scenes.json` are derived from these lines, so if you rewrite a line the
 scene it belongs to should be re-timed with it.

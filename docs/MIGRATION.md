@@ -289,3 +289,42 @@ layer. Three renames, and the old names are not read anywhere:
 - `HACKATHON_CONFIG_JSON` is now `COMMUNITY_CONFIG_JSON`.
 
 Rename your config file and set the new variables on your host before you deploy.
+
+The `.env` keys that change are the two above: `HACKATHON_CONFIG` becomes
+`COMMUNITY_CONFIG` and `HACKATHON_CONFIG_JSON` becomes `COMMUNITY_CONFIG_JSON`.
+Every other key (`DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, the mail keys)
+keeps its name.
+
+### Upgrading a database that already has an event in it
+
+A buildathon-agent database ran one event, so its rows carry no event. Every
+event-specific table now has an `event_slug` column, and the upgrade adds it
+with the value `''` rather than guessing which event the rows belong to.
+
+1. **Re-run setup after upgrading** (`npm run setup`, or `community-agent setup`).
+   It adds the `event_slug` columns and the per-event unique indexes, and keeps
+   every row. Until it has run, the code asks for columns the database does not
+   have.
+2. **Give the old rows their event.** Rows with `event_slug = ''` belong to no
+   event, so no screen, count or command reaches them. That includes station
+   tokens and judge codes minted before the upgrade: they are refused until
+   their rows name an event (or mint new ones for the event with
+   `stations.mint()` and `judging.addJudge()`). Old
+   feedback links for participants left at `''` stop working until those
+   participants are backfilled.
+
+   Pick the slug of the event in `community.config.js` that these rows belong
+   to, and run, for each table below that exists in your database:
+
+   ```sql
+   update <table> set event_slug = '<slug>' where event_slug = '';
+   ```
+
+   The tables: `registrations`, `participants`, `teams`, `team_events`,
+   `proposals`, `reviews`, `repos`, `stations`, `scans`, `scan_rejects`,
+   `presence_log`, `judges`, `scores`, `feedback`, `mentor_notes`,
+   `coach_reviews`.
+
+   Do it in one transaction, and count first
+   (`select count(*) from <table> where event_slug = ''`) so you can say how
+   many rows moved.
