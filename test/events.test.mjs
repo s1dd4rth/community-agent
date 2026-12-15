@@ -151,3 +151,27 @@ test('the example config is one community with three events', async () => {
   assert.equal(example.event, undefined)
   assert.equal(example.site.events, undefined)
 })
+
+// m5. An invalid config switched every feature off in silence: each route
+// answered 404 and nothing said why.
+test('m5: an invalid config is reported once per process, and still switches nothing on', async () => {
+  const { enabledNow, _resetWarningsForTests } = await import('../lib/events.js')
+  _resetWarningsForTests?.()
+  const said = []
+  const realError = console.error
+  console.error = (...a) => said.push(a.join(' '))
+  const before = process.env.COMMUNITY_CONFIG_JSON
+  try {
+    const bad = { events: [{ slug: 'Bad Slug', type: 'meetup', title: 'x', start: 'soon' }] }
+    assert.equal(enabledAnywhere(bad, 'registration'), false)
+    assert.equal(enabledAnywhere(bad, 'checkin'), false)
+    process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(bad)
+    assert.equal(await enabledNow('registration'), false)
+    assert.equal(said.length, 1, said.join('\n---\n'))
+    assert.match(said[0], /^features: the config is not valid, so every feature is off until it is fixed\.\nevents are not valid:\n {2}events\[0\]/)
+  } finally {
+    console.error = realError
+    if (before === undefined) Reflect.deleteProperty(process.env, 'COMMUNITY_CONFIG_JSON')
+    else process.env.COMMUNITY_CONFIG_JSON = before
+  }
+})

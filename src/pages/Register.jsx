@@ -246,4 +246,4 @@ function Register({ event }) {
 }
 
 // The event comes first: with several running the feature, the screen asks which.
-export default forEvent(Register, 'teams', 'Register', 'light')
+export default forEvent(Register, 'registration', 'Register', 'light')

@@ -13,7 +13,7 @@
 **Split of the spec into plans.** The spec covers three subsystems that each produce working software alone. This plan is the foundation. The other two are written when this one lands, against the code it produces:
 
 - **Plan 2, conference day:** halls and sessions (config or CSV/Sessionize import), talk check-in from the pass app and the crew app, offline queue with server merge, never refusing a scan, auto check-out, ratings gated on check-in, speakers, volunteers and crew links with overrun nudge and "halls to check", missed-scan reports, new-build reload.
-- **Plan 3, close-out and agent kit:** certificates by rule (talk counts, not minutes) as PDF without a headless browser, Google Developer badge emails, the Markdown post-event report with denominators, `.claude/skills/` (set up, import, send, run the day, close out), `AGENTS.md` extended, public demo deployment, buildathon-agent README pointer.
+- **Plan 3, close-out and agent kit:** certificates by rule (talk counts, not minutes) as PDF without a headless browser, Google Developer badge emails, the Markdown post-event report with denominators, feedback for every event type, keyed on the pass (restores the spec's 'every event type' feedback, removed in Plan 1 by Ruling 11), `.claude/skills/` (set up, import, send, run the day, close out), `AGENTS.md` extended, public demo deployment, buildathon-agent README pointer.
 
 ## Global Constraints
 

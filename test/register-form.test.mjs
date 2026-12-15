@@ -245,3 +245,16 @@ test('/api/register honours site.emailDomains, like the server-rendered form', a
     else process.env.COMMUNITY_CONFIG_JSON = saved
   }
 })
+
+// m10. The app's /register chose among events with TEAMS while the server's
+// /api/register picks among events taking REGISTRATION, so the form could
+// offer an event the server refuses and omit one it accepts.
+test('m10: /register chooses its event by the same feature /api/register picks by', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/pages/Register.jsx', import.meta.url), 'utf8')
+  const route = readFileSync(new URL('../lib/http/routes/roster.js', import.meta.url), 'utf8')
+  const client = page.match(/forEvent\(Register, '([^']+)'/)?.[1]
+  const server = route.match(/pickEvent\(.*?, asked, '([^']+)'\)/)?.[1]
+  assert.equal(server, 'registration')
+  assert.equal(client, server)
+})

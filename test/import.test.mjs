@@ -174,3 +174,21 @@ test('the config comes from the project directory', async () => {
     assert.equal(await main(args(), t), 0)
   } finally { if (saved !== undefined) process.env.COMMUNITY_CONFIG = saved }
 })
+
+// m8. Two headers that normalise to one key ("Email" and "E mail"): lookup
+// keeps the last, and the other column was silently never read.
+test('m8: the dry run warns when two CSV headers read as the same column', async () => {
+  const { writeFileSync } = await import('node:fs')
+  const path = join(dir, 'clash.csv')
+  writeFileSync(path, 'Receipt,Name,Email,E mail\nR1,Asha Rao,asha@example.org,old@example.org\n')
+  const plan = await planImport({ eventSlug: 'summit', rows: parseCsv(readFileSync(path, 'utf8')), mapping: ticket9 })
+  assert.deepEqual(plan.collisions, [{ key: 'email', headers: ['Email', 'E mail'] }])
+  const t = io()
+  assert.equal(await main(['import', '--event', 'summit', '--csv', path, '--map', 'ticket9'], t), 0, t.errors.join('\n'))
+  assert.ok(t.lines.includes('Warning: the headers "Email" and "E mail" read as the same column ("email"), so only "E mail" is used. Rename one in the export if both matter.'),
+    t.lines.join('\n'))
+  // A clean file says nothing of the kind.
+  const clean = io()
+  assert.equal(await main(args(), clean), 0)
+  assert.doesNotMatch(clean.lines.join('\n'), /read as the same column/)
+})

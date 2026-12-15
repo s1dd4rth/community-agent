@@ -179,6 +179,11 @@ message per address: someone who bought three tickets gets one message, and
 `{{pass_url}}` in it lists all three passes ("Pass 1 of 3: …"); the dry run
 says how many addresses hold more than one.
 
+`send --send` also refuses, naming what to fix, while `site.url` is
+`localhost`/`127.0.0.1` (every link would point at your laptop) or `mail.from`
+is an `@example.org`/`@example.com` placeholder — what `init` writes until you
+change it.
+
 **Sending door passes for a hosted deployment? Run `npm run key:check` first.**
 The passes are signed on this laptop with its `BADGE_SECRET`, and the server
 at the door checks them with its own; if the two differ, every pass is refused
@@ -295,7 +300,7 @@ shipped once.
 | | |
 |---|---|
 | `/` | the web app |
-| `/register` | registration — two required fields, the rest optional |
+| `/register` | the app's sign-up form, two required fields and the rest optional; the screen is there while an event has teams, and it registers for any event taking registrations (asking which when there are several), as `/api/register` does. Other events take sign-ups on their own page, `/events/<slug>` |
 | `/team?c=…&s=…` | a team's own page: form or join one, write the proposal |
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/api/scan/roster` | the roster, cached on the device so search works with no signal |

@@ -167,3 +167,14 @@ test('I8: a buildathon-shaped config is rejected, each old block named with wher
   const c = base(); c.scanKinds = []
   assert.throws(() => validate(c), /^Error: community\.config\.js is not valid:\n {2}scanKinds moved into events\[\]/)
 })
+
+// m7. A module value that is not a boolean was coerced with `=== true`, so
+// "yes" or 1 quietly switched a feature off.
+test('m7: a non-boolean module value is refused by name', () => {
+  for (const v of ['yes', 1, 'true', null, 0]) {
+    const c = base(); ev(c).modules = { feedback: v }
+    assert.throws(() => validate(c), (e) => e.message.includes(`modules.feedback: expected true or false, got ${JSON.stringify(v)}`), JSON.stringify(v))
+  }
+  const ok = base(); ev(ok).modules = { feedback: false, checkin: true }
+  assert.ok(validate(ok))
+})

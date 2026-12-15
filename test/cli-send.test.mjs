@@ -448,3 +448,30 @@ test('I9: an address holding three registrations gets one message listing every 
   assert.doesNotMatch(sent[1].text, /Pass 1 of/)
   assert.deepEqual((await ledger()).map((r) => r.recipient_key), ['asha@example.org', 'bala@example.org'], 'the ledger stays per address')
 })
+
+// m4. init writes a localhost site.url and a hello@example.org sender. With a
+// real provider switched on, those would go to real inboxes.
+test('m4: --send with a real provider refuses a localhost site.url or an example.org/.com sender, naming each', async () => {
+  await three()
+  const calls = resend()
+  const real = JSON.parse(SENDING_CONFIG)
+  for (const [site, from, want] of [
+    ['http://localhost:3000', 'Example <hello@send.example.org>', [/site\.url is http:\/\/localhost:3000/]],
+    ['http://127.0.0.1:3000', 'Example <hello@send.example.org>', [/site\.url is http:\/\/127\.0\.0\.1:3000/]],
+    ['https://example.org', 'Example <hello@example.org>', [/mail\.from is hello@example\.org, a placeholder domain/]],
+    ['https://example.org', 'hello@example.com', [/mail\.from is hello@example\.com/]],
+    ['http://localhost:3000', 'Example <hello@example.org>', [/site\.url is/, /mail\.from is/]],
+  ]) {
+    process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({ ...real, site: { ...real.site, url: site }, mail: { ...real.mail, from } })
+    const t = io()
+    assert.equal(await main(args('--send', '--confirm', '3'), t), 1, `${site} ${from}`)
+    const said = t.errors.join('\n')
+    assert.match(said, /^--send would mail real people from a setup still using placeholders: /)
+    for (const w of want) assert.match(said, w)
+  }
+  assert.equal(calls.length, 0)
+  assert.deepEqual(await ledger(), [])
+  // The dry run still works, so the count can be seen while fixing it.
+  const dry = io()
+  assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+})

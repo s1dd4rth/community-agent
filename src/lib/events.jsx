@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useLocation } from 'react-router-dom'
 import { eventsWith } from '../../lib/screens.js'
+import { loadFeatures } from './features.js'
 
 // Which events exist, which features each switches on, and — for a screen that
 // serves one feature — which event it is about.
@@ -12,26 +13,23 @@ import { eventsWith } from '../../lib/screens.js'
 // link sent to another volunteer opens the same event's screen.
 
 // Fetched once per page load and shared: every screen asks the same question.
-// null means the answer could not be had, which is not the same as "nothing is
-// on" — the server gates every route anyway, so the app then offers everything
-// and lets the server say no.
-let features = null
-export function loadFeatures() {
-  features ||= fetch('/api/features')
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-    .then((d) => d.events || [])
-    .catch(() => null)
-  return features
-}
+// See ./features.js for the deadline and why a failure is not kept.
+export { loadFeatures }
 
-/** The events list, `undefined` while loading, `null` if it could not be read. */
+/**
+ * The events list, `undefined` while loading, `null` if it could not be read.
+ * Asked again on each navigation while it is null, so one failed request does
+ * not leave the app on its fallback for the rest of the day.
+ */
 export function useFeatures() {
   const [events, setEvents] = useState(undefined)
+  const { pathname } = useLocation()
+  const retry = events === null ? pathname : null
   useEffect(() => {
     let live = true
     loadFeatures().then((e) => live && setEvents(e))
     return () => { live = false }
-  }, [])
+  }, [retry])
   return events
 }
 
