@@ -187,7 +187,19 @@ confirmation), not by `send`.
 
 ### Importing from a ticketing tool
 
-For a paid event: sell through your ticketing tool and import the buyers.
+For a paid event: sell through your ticketing tool and import the buyers. Give
+the event `registration` off and `import` on, so its page shows no free sign-up
+form (and the form's POST answers 404), and point `registrationUrl` at the
+ticket page so the page links there instead:
+
+```js
+{ slug: 'riverside-conf-27', type: 'conference', /* … */
+  registrationUrl: 'https://tickets.example.org/riverside-conf-27',
+  modules: { registration: false, import: true } }
+```
+
+`import` needs no other feature; check-in works on imported buyers as on site
+sign-ups (it needs `registration` or `import`).
 
 ```bash
 community-agent import --event riverside-conf-27 --csv export.csv --map ticket9

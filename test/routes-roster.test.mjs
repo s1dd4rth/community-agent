@@ -211,3 +211,29 @@ test('a caller mistake reads as a caller mistake, not a server fault', { skip },
     assert.equal(good.status, 200)
   } finally { _resetForTests(); await pg.close?.() }
 })
+
+// I3. external_id is the import's key. A public body that could set it could
+// claim a real buyer's ticket number first, and the buyer's own row would then
+// be skipped by the import as "already there".
+test('I3: /api/register ignores a client-supplied externalId, so it cannot block an import', { skip }, async () => {
+  const { pg, handle } = await boot()
+  try {
+    const slug = 'riverside-conf-27'
+    const res = await call(handle, 'POST', '/api/register', {
+      body: { name: 'Mallory', email: 'mallory@example.org', event: slug, externalId: `ticket9:${slug}:R1001` },
+    })
+    assert.equal(res.status, 200)
+    const [row] = (await pg.query("select external_id from registrations where email = 'mallory@example.org'")).rows
+    assert.equal(row.external_id, null, 'a site sign-up never carries an external id')
+
+    const { parseCsv } = await import('../lib/csv.js')
+    const { planImport, applyImport } = await import('../lib/import.js')
+    const { readFileSync } = await import('node:fs')
+    const ticket9 = JSON.parse(readFileSync(new URL('../docs/import-mappings/ticket9.json', import.meta.url), 'utf8'))
+    const plan = await planImport({ eventSlug: slug, rows: parseCsv('Receipt,Name,Email\nR1001,Asha Rao,asha@example.org\n'), mapping: ticket9 })
+    assert.equal(plan.add.length, 1, 'the buyer is still to be added')
+    assert.deepEqual(await applyImport(plan), { added: 1 })
+    const buyer = (await pg.query("select external_id from registrations where email = 'asha@example.org'")).rows
+    assert.deepEqual(buyer, [{ external_id: `ticket9:${slug}:R1001` }])
+  } finally { _resetForTests(); await pg.close?.() }
+})
