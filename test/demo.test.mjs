@@ -42,3 +42,20 @@ test('demo names and addresses are invented', async () => {
   const real = emails.filter((e) => !/@example\.org$/.test(e))
   assert.deepEqual(real, [], 'every seeded address ends @example.org')
 })
+
+test('a fresh clone with no config of its own demos the example', async () => {
+  const { demoConfig } = await import('../lib/demo.js')
+  const { mkdtempSync, writeFileSync, existsSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'demo-config-'))
+  // Nothing set, no community.config.js: the committed example.
+  const example = demoConfig({ env: {}, cwd: dir })
+  assert.match(example, /community\.config\.example\.js$/)
+  assert.ok(existsSync(example), 'the package\'s own example, wherever the demo is started from')
+  // An organiser's own config, or an explicit choice, is left alone.
+  assert.equal(demoConfig({ env: { COMMUNITY_CONFIG: 'mine.js' }, cwd: dir }), null)
+  assert.equal(demoConfig({ env: { COMMUNITY_CONFIG_JSON: '{}' }, cwd: dir }), null)
+  writeFileSync(join(dir, 'community.config.js'), 'export default {}')
+  assert.equal(demoConfig({ env: {}, cwd: dir }), null)
+})

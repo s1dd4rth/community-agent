@@ -12,6 +12,17 @@ import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'
 import { isBuilt } from './lib/http/spa.js'
 
+// A demo on a fresh clone has no community.config.js yet; it shows the
+// committed example rather than stopping on "No config".
+if (process.env.DEMO_MODE) {
+  const { demoConfig } = await import('./lib/demo.js')
+  const example = demoConfig()
+  if (example) {
+    process.env.COMMUNITY_CONFIG = example
+    console.log('  demo mode — no community.config.js here, so showing community.config.example.js')
+  }
+}
+
 const config = await loadConfig()
 
 // Demo mode boots HERE, before the first request, and not lazily inside the
@@ -26,9 +37,9 @@ const config = await loadConfig()
 if (process.env.DEMO_MODE) {
   const { startDemo } = await import('./lib/demo.js')
   const { credentials } = await startDemo()
-  console.log('  demo mode — an invented event, resets when this process stops')
-  console.log(`  station   ${credentials.station.token}`)
-  console.log(`  judge     ${credentials.judge.code}`)
+  console.log('  demo mode — invented events, reset when this process stops')
+  if (credentials.station) console.log(`  station   ${credentials.station.token}`)
+  if (credentials.judge) console.log(`  judge     ${credentials.judge.code}`)
 }
 
 // DATABASE_URL=pglite:<path> needs opening once, before the first request. A no-op
