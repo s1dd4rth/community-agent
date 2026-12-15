@@ -6,7 +6,9 @@ import { readFileSync } from 'node:fs'
 test('no old names remain in shipped code or tests', () => {
   let out = ''
   try {
-    out = execSync('git grep -nE "HACKATHON_CONFIG|hackathon\\.config" -- . ":!docs/MIGRATION.md" ":!docs/superpowers"', { encoding: 'utf8' }).trim()
+    // Built at runtime so this file does not match its own search.
+    const pattern = `${['HACKATHON', 'CONFIG'].join('_')}|${'hackathon' + '\\.config'}`
+    out = execSync(`git grep -nE "${pattern}" -- . ":!docs/MIGRATION.md" ":!docs/superpowers"`, { encoding: 'utf8' }).trim()
   } catch (e) {
     if (e.status !== 1) throw e // git grep exits 1 on no match
   }
