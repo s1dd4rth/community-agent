@@ -102,7 +102,14 @@ every deploy.
 
 - **This laptop**: `DATABASE_URL=pglite:./.data/community`. PGlite, Postgres
   compiled to WebAssembly, keeps the data in a folder. Nothing to sign up for,
-  and the right place to try your own config. One process at a time.
+  and the right place to try your own config. **One process at a time**:
+  PGlite holds the database in the memory of the process that opened it, so
+  two processes on one folder would each save their own copy and one's writes
+  would be lost. The first to open takes a lock (`.data/community.lock`, its
+  pid inside); a second — `import --commit` while `npm run dev` is running, say
+  — is refused with "Another process (pid N) has … open — stop the server
+  first, or point DATABASE_URL at Postgres." A lock left by a process that
+  crashed is taken over automatically.
 - **Neon**: a hosted Postgres with a free tier, for a deployment people reach.
   Create a project at neon.tech, copy its `postgres://` connection string and
   give it to `init --where neon --database-url '<string>'` (or paste it when
