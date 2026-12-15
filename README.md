@@ -48,7 +48,7 @@ been smaller and would have drifted from the product inside a month.
 npm install
 cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
 cp community.config.example.js community.config.js
-npm run setup                              # creates the tables
+npm run setup                              # creates the tables your events' features need
 npm run build                              # the web app, into dist/
 npm start
 ```
@@ -403,7 +403,10 @@ hackathon, `/scan` redirects to `/checkin`; with a hackathon configured, `/scan`
 stays the badge scanner.
 
 `npm run setup` creates the two tables it needs, `checkins` and
-`checkin_desks`.
+`checkin_desks`, when some event has check-in on. A feature no event switches
+on gets no tables, its API answers 404 and its screen is left out of the app;
+run `npm run setup` again after switching one on. `GET /api/features` lists
+each event and what it switches on.
 
 A desk code reaches one event's names (and an `organisation`, when a
 registration's payload carries one) and nothing else — not addresses, not phones, not `/api/dashboard`. Codes are made,

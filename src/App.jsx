@@ -1,5 +1,7 @@
 import { Suspense, lazy } from 'react'
 import { Routes, Route } from 'react-router-dom'
+import { SCREENS, screensFor } from '../lib/screens.js'
+import { useFeatures } from './lib/events.jsx'
 
 // Route-level code splitting. A participant opening the home page should not
 // download the organiser's screens, and on venue wifi that difference is
@@ -17,20 +19,36 @@ const Content = lazy(() => import('./pages/Content.jsx'))
 const Judge = lazy(() => import('./pages/Judge.jsx'))
 const Print = lazy(() => import('./pages/Print.jsx'))
 
+// Each screen, by the path lib/screens.js gates it under.
+const SCREEN_PAGES = {
+  '/scan': Scan,
+  '/ops': Ops,
+  '/checkin': CheckIn,
+  '/judge': Judge,
+  '/print': Print,
+  '/register': Register,
+  '/team': Team,
+  '/feedback': Feedback,
+  '/feedback/summary': FeedbackSummary,
+}
+
+const loading = <div style={{ padding: 40, textAlign: 'center', color: '#5f6368' }}>Loading…</div>
+
 export default function App() {
+  // A screen whose feature no event switches on is not in the route table, so
+  // its address is the app's not-found page. Unread (null), every screen is
+  // offered and the server's own gate answers instead.
+  const events = useFeatures()
+  if (events === undefined) return loading
+  const paths = events === null ? Object.keys(SCREENS) : screensFor(events)
   return (
-    <Suspense fallback={<div style={{ padding: 40, textAlign: 'center', color: '#5f6368' }}>Loading…</div>}>
+    <Suspense fallback={loading}>
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/scan" element={<Scan />} />
-        <Route path="/ops" element={<Ops />} />
-        <Route path="/checkin" element={<CheckIn />} />
-        <Route path="/judge" element={<Judge />} />
-        <Route path="/print" element={<Print />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/team" element={<Team />} />
-        <Route path="/feedback" element={<Feedback />} />
-        <Route path="/feedback/summary" element={<FeedbackSummary />} />
+        {paths.map((path) => {
+          const Page = SCREEN_PAGES[path]
+          return <Route key={path} path={path} element={<Page />} />
+        })}
         {/* Pages an organiser wrote in their config: /agenda, /faq, /conduct.
             Top level, because a participant reads /faq off a poster and should
             not have to type a prefix that exists for the router's convenience.

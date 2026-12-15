@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { forEvent } from '../lib/events.jsx'
 
 // Registration. The first thing anybody sees, and the one screen where every
 // extra question costs you people.
@@ -32,7 +33,7 @@ const field = {
   fontFamily: 'inherit', boxSizing: 'border-box',
 }
 
-export default function Register() {
+function Register({ event }) {
   const [form, setForm] = useState({ name: '', email: '', institution: '', phone: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
@@ -59,10 +60,9 @@ export default function Register() {
         body: JSON.stringify({
           name,
           email,
-          // The event this form is for, from /register?event=<slug>. Left out,
-          // the server takes the only event open for registration, or says
-          // which ones there are.
-          event: new URLSearchParams(window.location.search).get('event') || undefined,
+          // The event this form is for: /register?event=<slug>, the only one
+          // that can take it, or the one chosen before the form appeared.
+          event: event || undefined,
           // Anything beyond name and email travels in payload, unmodified.
           // The registrations table keeps exactly what the form gave it.
           payload: {
@@ -84,7 +84,7 @@ export default function Register() {
       setBusy(false)
       setError('Could not reach us — you may be offline. Try again when you have signal.')
     }
-  }, [form])
+  }, [form, event])
 
   const page = (children) => (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.text }}>
@@ -192,3 +192,6 @@ export default function Register() {
     </form>,
   )
 }
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Register, 'teams', 'Register', 'light')
