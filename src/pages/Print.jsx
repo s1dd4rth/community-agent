@@ -122,7 +122,7 @@ function Print({ event }) {
         setState({ status: 'refused', error: d.error, detail: d.detail })
         return
       }
-      setState({ status: 'ready', items: d.items, event: d.event })
+      setState({ status: 'ready', items: d.items, event: d.event, note: d.note || null })
     } catch {
       setState({ status: 'refused', detail: 'Could not reach the server. Nothing has been generated.' })
     }
@@ -174,6 +174,7 @@ function Print({ event }) {
       const missing = items.length - Object.keys(qrs).length
       if (missing > 0) out.push(`${missing} QR ${missing === 1 ? 'code is' : 'codes are'} still drawing. Wait for this to reach zero before printing.`)
     }
+    if (kind === 'certificates' && state.note) out.push(state.note)
     if (kind === 'certificates') {
       const absent = items.filter((p) => !p.attended).length
       if (absent) {
@@ -187,7 +188,7 @@ function Print({ event }) {
       if (noTable) out.push(`${noTable} ${noTable === 1 ? 'team has' : 'teams have'} no table number set. The card prints without one.`)
     }
     return out
-  }, [kind, items, qrs, onlyAttended])
+  }, [kind, items, qrs, onlyAttended, state.note])
 
   if (!token) {
     return (

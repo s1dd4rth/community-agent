@@ -191,3 +191,69 @@ test('an unknown artefact says what it can make', { skip }, async () => {
     assert.match(d.detail, /certificates/)
   })
 })
+
+// I5. Certificates read `scans` whatever the event switched on, so a hackathon
+// with print on and badge scanning off answered 500 (no such table). Arrival
+// now comes from check-ins when the door has them, and is otherwise said to be
+// untracked — never read from a table whose feature is off.
+async function withEventConfig(modules, fn) {
+  const { _resetForTests: resetConfig } = await import('../lib/config.js')
+  const config = {
+    timezone: 'Asia/Kolkata',
+    site: { name: 'Example Community', url: 'https://example.org' },
+    mail: { from: 'Example <hello@example.org>', provider: 'console' },
+    events: [{
+      slug: 'paper-hack', type: 'hackathon', title: 'Paper Hack', start: '2027-03-06', modules,
+      tracks: [{ id: 'open', label: 'Open' }],
+      rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+    }],
+  }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(config)
+  resetConfig()
+  const pg = new PGlite()
+  const sql = adapter(pg)
+  _setDbForTests(sql)
+  try {
+    const { ensureForConfig } = await import('../lib/schema.js')
+    const { validate } = await import('../lib/config.js')
+    validate(config)
+    const tables = await ensureForConfig(config)
+    assert.ok(tables.includes('teams'))
+    assert.ok(!tables.includes('scans'), 'badge scanning is off: no scans table exists to read')
+    const [t] = await sql`insert into teams (event_slug, code, name, status) values ('paper-hack', 'TEAM-001', 'Kaveri', 'validated') returning id`
+    const [ra] = await sql`insert into registrations (email, name, event_slug) values ('a@example.org', 'Anitha R', 'paper-hack') returning id`
+    await sql`insert into registrations (email, name, event_slug) values ('b@example.org', 'Bala S', 'paper-hack')`
+    await sql`insert into participants (event_slug, code, email, name, team_id, registration_id)
+              values ('paper-hack', 'PH-0001', 'a@example.org', 'Anitha R', ${t.id}, ${ra.id})`
+    await sql`insert into participants (event_slug, code, email, name, team_id)
+              values ('paper-hack', 'PH-0002', 'b@example.org', 'Bala S', ${t.id})`
+    await fn(sql, ra)
+  } finally {
+    Reflect.deleteProperty(process.env, 'COMMUNITY_CONFIG_JSON')
+    resetConfig()
+    _resetForTests()
+    await pg.close?.()
+  }
+}
+
+test('I5: print on, badge scanning off, check-in on: certificates read arrival from check-ins', { skip }, async () => {
+  await withEventConfig({ scanKinds: false, checkin: true }, async (sql, ra) => {
+    await sql`insert into checkins (registration_id, event_slug, desk) values (${ra.id}, 'paper-hack', 'door')`
+    const r = await GET('/api/print?kind=certificates&event=paper-hack')
+    assert.equal(r.status, 200)
+    const d = await r.json()
+    const by = Object.fromEntries(d.items.map((p) => [p.code, p.attended]))
+    assert.deepEqual(by, { 'PH-0001': true, 'PH-0002': false })
+    assert.equal(d.note, undefined)
+  })
+})
+
+test('I5: print on, badge scanning and check-in off: everyone eligible, and the response says arrival is not tracked', { skip }, async () => {
+  await withEventConfig({ scanKinds: false, checkin: false }, async () => {
+    const r = await GET('/api/print?kind=certificates&event=paper-hack')
+    assert.equal(r.status, 200)
+    const d = await r.json()
+    assert.deepEqual(d.items.map((p) => [p.code, p.attended]), [['PH-0001', true], ['PH-0002', true]])
+    assert.match(d.note, /^Arrival is not tracked for this event/)
+  })
+})
