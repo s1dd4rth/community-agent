@@ -302,3 +302,60 @@ test('migration on a buildathon-era database keeps rows', async () => {
     _setDbForTests(adapterFor(pg))
   }
 })
+
+// I4. A station token or judge code from before events existed has
+// event_slug = ''. Treated as "bound to nothing" it worked at EVERY event on
+// the deployment; docs/MIGRATION.md says it is refused, and now it is.
+test('I4: a pre-upgrade station token (event_slug \'\') is refused with credential_needs_event', async () => {
+  const stations = await import('../lib/stations.js')
+  const { handle } = await import('../lib/http/app.js')
+  const desk = await stations.mint('old door', [], { eventSlug: 'h1' })
+  await pg.query("update stations set event_slug = '' where id = $1", [desk.id])
+  const call = (path, body) => handle(new Request('https://example.org' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { authorization: `Bearer ${desk.token}`, 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }))
+  for (const [what, r] of [
+    ['config, naming none', await call('/api/scan/config')],
+    ['config at h1', await call('/api/scan/config?event=h1')],
+    ['config at h2', await call('/api/scan/config?event=h2')],
+    ['scan at h2', await call('/api/scan?event=h2', { scans: [{ code: 'X', kind: 'checkin' }] })],
+  ]) {
+    assert.equal(r.status, 403, what)
+    const b = await r.json()
+    assert.equal(b.ok, false, what)
+    assert.equal(b.error, 'credential_needs_event', what)
+    assert.match(b.message, /issue a new one/, what)
+    assert.match(b.message, /docs\/MIGRATION\.md/, what)
+  }
+  const before = (await pg.query('select count(*)::int n from scans')).rows[0].n
+  await assert.rejects(() => scanning.recordScans({ ...desk, event_slug: '' }, [{ code: 'X', kind: 'checkin' }], { eventSlug: 'h2' }),
+    /issued before events existed/)
+  assert.equal((await pg.query('select count(*)::int n from scans')).rows[0].n, before)
+})
+
+test('I4: a pre-upgrade judge code (event_slug \'\') is refused with credential_needs_event', async () => {
+  const { handle } = await import('../lib/http/app.js')
+  const t = await teamWith('h2', 'OLDJ-P1', 'oldj@example.org')
+  const judge = await judging.addJudge('Old Judge', { email: 'oldjudge@example.org', eventSlug: 'h1' })
+  await pg.query("update judges set event_slug = '' where id = $1", [judge.id])
+  const call = (path, body) => handle(new Request('https://example.org' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { authorization: `Bearer ${judge.token}`, 'content-type': 'application/json' },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  }))
+  for (const [what, r] of [
+    ['list, naming none', await call('/api/judge')],
+    ['list at h2', await call('/api/judge?event=h2')],
+    ['score at h2', await call('/api/judge', { event: 'h2', team_code: t.code, values: { impact: 4 } })],
+  ]) {
+    assert.equal(r.status, 403, what)
+    const b = await r.json()
+    assert.equal(b.error, 'credential_needs_event', what)
+    assert.match(b.message, /issue a new one/, what)
+  }
+  const direct = await judging.submitScore({ ...judge, event_slug: '' }, { teamCode: t.code, round: 'expo', values: { impact: 4 }, eventSlug: 'h2' })
+  assert.deepEqual(direct, { ok: false, error: 'credential_needs_event' })
+  assert.equal((await pg.query('select count(*)::int n from scores where judge_id = $1', [judge.id])).rows[0].n, 0)
+})

@@ -307,9 +307,13 @@ with the value `''` rather than guessing which event the rows belong to.
    have.
 2. **Give the old rows their event.** Rows with `event_slug = ''` belong to no
    event, so no screen, count or command reaches them. That includes station
-   tokens and judge codes minted before the upgrade: they are refused until
-   their rows name an event (or mint new ones for the event with
-   `stations.mint()` and `judging.addJudge()`). Old
+   tokens and judge codes minted before the upgrade: every scanner and judging
+   request made with one, at any event and whether or not it names one, is
+   answered `403 { "ok": false, "error": "credential_needs_event", "message": … }`,
+   the message telling the organiser to issue a new one or backfill it. Nothing
+   is recorded. Either mint new ones for the event with `stations.mint()` and
+   `judging.addJudge()`, or give the old rows their event with the SQL below
+   (`stations` and `judges` are in the list). Old
    feedback links for participants left at `''` stop working until those
    participants are backfilled.
 
