@@ -1,0 +1,6 @@
+Receipt,Name,Email,Ticket Type
+T-2001,Dev Invented,dev@example.org,Pro
+T-2002,Esha Invented,esha@example.con,Pro
+T-2003,Farid Invented,not-an-email,Pro
+T-2003,Farid Invented,farid2@example.org,Pro
+,Gita Invented,gita@example.org,Pro

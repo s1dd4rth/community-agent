@@ -1,0 +1,7 @@
+{
+  "_unverified": true,
+  "_note": "Headers written from memory of Luma's guest-list export, not checked against a real file.",
+  "source": "luma",
+  "columns": { "email": "email", "name": "name", "ticketId": "api_id" },
+  "keep": ["ticket_name"]
+}

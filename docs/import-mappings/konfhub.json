@@ -1,0 +1,7 @@
+{
+  "_unverified": true,
+  "_note": "Headers written from memory of KonfHub's attendee export, not checked against a real file.",
+  "source": "konfhub",
+  "columns": { "email": "Email", "name": "Name", "ticketId": "Order ID" },
+  "keep": ["Ticket Name"]
+}
