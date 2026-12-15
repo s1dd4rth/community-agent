@@ -109,7 +109,7 @@ export default {
     {
       // Upcoming: this one carries a registration form, because it has not
       // happened yet and there is no external registrationUrl. A conference
-      // starts with registration, check-in at the door and feedback on.
+      // starts with registration and check-in at the door on.
       slug: 'riverside-conf-27',
       type: 'conference',
       title: 'Riverside Conf 2027',
