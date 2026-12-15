@@ -78,13 +78,30 @@ test('every count has its denominator', async () => {
   const out = t.lines.join('\n')
   assert.match(out, /Registered 3 \(site 2, imported 1\)/)
   assert.match(out, /Checked in 1 of 3/)
-  assert.match(out, /Sent 2 of 3 "summit:reminder"/)
+  assert.match(out, /Sent 2 of 3 addresses "summit:reminder"/)
   assert.doesNotMatch(out, /feedback|other:reminder/)
   assert.match(out, /confirmed registrations only/)
   assert.doesNotMatch(out, /Teams/)
   const h = io()
   assert.equal(await main(['status', '--event', 'hack'], h), 0, h.errors.join('\n'))
   assert.match(h.lines.join('\n'), /Teams 2, proposals 1 of 2/)
+})
+
+test('passes and addresses are counted apart when an email repeats', async () => {
+  await reg('twin@example.org', 'summit')
+  await reg('Twin@example.org', 'summit')
+  await reg('solo@example.org', 'summit')
+  await pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ('summit:reminder', 'twin@example.org', 'p1'), ('summit:reminder', 'solo@example.org', 'p2')")
+  const t = io()
+  assert.equal(await main(['status', '--event', 'summit'], t), 0, t.errors.join('\n'))
+  const out = t.lines.join('\n')
+  assert.match(out, /Registered 3 \(site 3, imported 0\)/)
+  assert.match(out, /Sent 2 of 2 addresses "summit:reminder"/)
+  const j = io()
+  await main(['status', '--event', 'summit', '--json'], j)
+  const e = JSON.parse(j.lines[0]).events[0]
+  assert.equal(e.registered.count, 3)
+  assert.equal(e.addresses, 2)
 })
 
 test('--json matches the text figures', async () => {
