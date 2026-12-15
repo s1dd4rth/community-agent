@@ -16,7 +16,7 @@ import { record } from '../lib/registrations.js'
 import { passSig, passValid, passUrl, readPass, normaliseDeskCode, newDeskCode } from '../lib/checkin.js'
 import { confirmRegistration } from '../lib/confirm.js'
 
-process.env.HACKATHON_CONFIG_JSON = JSON.stringify({
+process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
   site: {
     name: 'Example Meetup',
     url: 'https://www.example.org',

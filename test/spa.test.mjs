@@ -8,7 +8,7 @@ import { isBuilt } from '../lib/http/spa.js'
 // not build — a contributor working on the API should not have to install a
 // front-end toolchain to run the suite, and CI checks that promise. So the
 // assertions branch on isBuilt() rather than assuming either state.
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 
 const GET = (path) => handle(new Request(`https://example.org${path}`))

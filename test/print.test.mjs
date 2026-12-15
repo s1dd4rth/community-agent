@@ -7,7 +7,7 @@ import { _setDbForTests, _resetForTests } from '../lib/db.js'
 // Paper has no undo, so the assertions here are mostly about REFUSING: a badge
 // run started without a signing key is four hundred pieces of cardstock that
 // fail at the door, found by the queue rather than by anybody who could fix it.
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.ADMIN_TOKEN = 'print-test-admin-token'
 
 let PGlite = null

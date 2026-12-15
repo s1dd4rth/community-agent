@@ -1,10 +1,13 @@
 {
-  "name": "buildathon-agent",
+  "name": "community-agent",
   "version": "0.1.0",
-  "description": "Run a hackathon or buildathon with an AI agent alongside you: registration through judging, plus the operational half that usually gets improvised on the day.",
+  "description": "Run community events — meetups, conferences, hackathons — with an AI agent alongside you.",
   "keywords": [
     "hackathon",
     "buildathon",
+    "conference",
+    "meetup",
+    "community",
     "events",
     "agent",
     "ai",
@@ -25,11 +28,14 @@
     "README.md",
     "api",
     "bin",
-    "hackathon.config.example.js",
+    "community.config.example.js",
     "lib",
     "public",
     "server.mjs"
   ],
+  "bin": {
+    "community-agent": "bin/community-agent.mjs"
+  },
   "scripts": {
     "setup": "node bin/setup.mjs",
     "start": "node server.mjs",
@@ -68,12 +74,12 @@
   "author": "Siddarth Kengadaran",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/s1dd4rth/buildathon-agent.git"
+    "url": "git+https://github.com/s1dd4rth/community-agent.git"
   },
   "bugs": {
-    "url": "https://github.com/s1dd4rth/buildathon-agent/issues"
+    "url": "https://github.com/s1dd4rth/community-agent/issues"
   },
-  "homepage": "https://github.com/s1dd4rth/buildathon-agent#readme",
+  "homepage": "https://github.com/s1dd4rth/community-agent#readme",
   "devDependencies": {
     "@astryxdesign/cli": "^0.4.3",
     "@vitejs/plugin-react": "^4.7.0",

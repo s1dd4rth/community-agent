@@ -1,6 +1,6 @@
 node_modules/
 .env
-hackathon.config.js
+community.config.js
 docs/video/.build/
 .vercel
 dist/

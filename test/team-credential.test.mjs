@@ -9,7 +9,7 @@ import { _setDbForTests, _resetForTests } from '../lib/db.js'
 // this person act for this team" is a question about rows, and a fake that
 // returns whatever the query text suggests would answer it by agreeing with me.
 process.env.BADGE_SECRET = 'test-badge-secret-not-a-real-one'
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 
 let PGlite = null
 try { ({ PGlite } = await import('@electric-sql/pglite')) } catch { /* skipped below */ }

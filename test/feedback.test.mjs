@@ -2,11 +2,11 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { _setDbForTests, _resetForTests } from '../lib/db.js'
 process.env.BADGE_SECRET = 'feedback-test-secret-at-least-16'
-// The EXAMPLE config, never the operator's own: hackathon.config.js is
+// The EXAMPLE config, never the operator's own: community.config.js is
 // gitignored, so a suite that reads it goes red on a fresh clone — which
 // teaches a new contributor that red is normal. ||= so a developer or CI
 // can still point this somewhere else.
-process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG ||= 'community.config.example.js'
 const { linkFor, checkLink, submit, summary } = await import('../lib/feedback.js')
 
 test('a link authenticates without a login and cannot be forged', () => {

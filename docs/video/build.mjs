@@ -141,7 +141,7 @@ const SCENES = [
       <pre class="code">git clone …/buildathon-agent
 npm install
 cp .env.example .env
-cp hackathon.config.example.js hackathon.config.js
+cp community.config.example.js community.config.js
 npm run setup
 npm start</pre></div>` },
 

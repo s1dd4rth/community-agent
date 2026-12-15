@@ -44,7 +44,7 @@ const named = process.argv.includes('--audience')
 // The failure is invisible in the output unless the output names it.
 if (!named) {
   console.error('No community name: site.name is not in the config and --audience was not given.')
-  console.error('Set HACKATHON_CONFIG to your config file, or pass --audience "Your Community".')
+  console.error('Set COMMUNITY_CONFIG to your config file, or pass --audience "Your Community".')
   console.error('Refusing to guess, because guessing here splits the list in two.')
   process.exit(1)
 }

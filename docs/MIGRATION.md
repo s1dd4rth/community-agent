@@ -278,3 +278,14 @@ The honest claim survives intact and should stay in the README: the designs are
 proven at a 1,031-registration event, and this implementation has still run
 none. Moving proven interface code across raises the odds; it does not make the
 platform battle-tested, and nothing here should be written as though it did.
+
+## From buildathon-agent
+
+`buildathon-agent` is now `community-agent`, a clean break with no compatibility
+layer. Three renames, and the old names are not read anywhere:
+
+- `hackathon.config.js` is now `community.config.js` (and `hackathon.config.example.js` is `community.config.example.js`).
+- `HACKATHON_CONFIG` is now `COMMUNITY_CONFIG`.
+- `HACKATHON_CONFIG_JSON` is now `COMMUNITY_CONFIG_JSON`.
+
+Rename your config file and set the new variables on your host before you deploy.

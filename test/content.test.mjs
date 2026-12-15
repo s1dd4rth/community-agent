@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readContent, RESERVED } from '../lib/content.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 const GET = (p) => handle(new Request(`https://example.org${p}`))
 

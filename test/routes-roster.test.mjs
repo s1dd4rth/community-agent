@@ -40,7 +40,7 @@ async function boot() {
   await S.ensureFeedbackSchema()
   await S.ensureModuleSchema({ mentorNotes: true, coach: false })
   process.env.ADMIN_TOKEN = ADMIN
-  process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+  process.env.COMMUNITY_CONFIG = 'community.config.example.js'
   const { handle } = await import('../lib/http/app.js')
   return { pg, handle }
 }

@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # Runs on a fresh checkout with no hackathon.config.js and no .env, which is
+  # Runs on a fresh checkout with no community.config.js and no .env, which is
   # the state every new contributor is in and the one a working directory can
   # never reproduce. Two bugs got as far as a published repository because they
   # were invisible on the machine that wrote them: the suite went red on clone
@@ -43,7 +43,7 @@ jobs:
       - name: the documented commands, in the documented order
         run: |
           cp .env.example .env
-          cp hackathon.config.example.js hackathon.config.js
+          cp community.config.example.js community.config.js
           printf 'DATABASE_URL=postgres://u:p@db.example.invalid/none\nADMIN_TOKEN=ci\nBADGE_SECRET=0123456789abcdef0123\n' > .env
           # setup must get far enough to TRY the database. Reaching a connection
           # error proves .env was read; "DATABASE_URL is not set" proves it was not.

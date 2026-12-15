@@ -1,4 +1,4 @@
-// Copy to hackathon.config.js and edit. This is the whole event.
+// Copy to community.config.js and edit. This is the whole event.
 //
 // Everything here was hardcoded somewhere in the system this platform came
 // from. Each field exists because changing it meant editing code.

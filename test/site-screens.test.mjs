@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-process.env.HACKATHON_CONFIG_JSON = JSON.stringify({
+process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
   site: {
     name: 'Example Community',
     url: 'https://community.example.org',
@@ -17,13 +17,13 @@ process.env.HACKATHON_CONFIG_JSON = JSON.stringify({
 })
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
-const { hackathonConfigured } = await import('../lib/config.js')
+const { eventsConfigured } = await import('../lib/config.js')
 
 const ORIGIN = 'https://community.example.org'
 const GET = (path) => handle(new Request(ORIGIN + path, { redirect: 'manual' }))
 
 test('a site with no event, tracks or rubric is not running a hackathon, and knows it', async () => {
-  assert.equal(await hackathonConfigured(), false)
+  assert.equal(await eventsConfigured(), false)
 })
 
 test('/register sends somebody to the events, which is where every form is', async () => {

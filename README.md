@@ -47,7 +47,7 @@ been smaller and would have drifted from the product inside a month.
 ```bash
 npm install
 cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
-cp hackathon.config.example.js hackathon.config.js
+cp community.config.example.js community.config.js
 npm run setup                              # creates the tables
 npm run build                              # the web app, into dist/
 npm start
@@ -58,9 +58,9 @@ is a route in the web app now, so an unbuilt checkout serves a 501 that says so
 rather than a page. CI runs these commands in this order on a fresh clone, which
 is the only way this stays true.
 
-**On a serverless host, set `HACKATHON_CONFIG_JSON` instead of copying the
+**On a serverless host, set `COMMUNITY_CONFIG_JSON` instead of copying the
 config file.** A file sitting next to the code is not guaranteed to be deployed
-with it: `hackathon.config.js` is gitignored, and the config is loaded through a
+with it: `community.config.js` is gitignored, and the config is loaded through a
 dynamic import, which the bundler's file tracing cannot see. Both of those are
 invisible until the first deploy 500s on every route, which is exactly how they
 were found.
@@ -465,9 +465,9 @@ paths, so a path assembled at runtime is not something it can see.
 
 **It has been deployed now** — the demo at the top of this page is it, and the
 first deploy 500'd on every route for exactly the reason in the quick start:
-`hackathon.config.js` is gitignored and never reached the deployment, and
-pointing `HACKATHON_CONFIG` at the committed example did not help either,
-because the dynamic import is invisible to file tracing. `HACKATHON_CONFIG_JSON`
+`community.config.js` is gitignored and never reached the deployment, and
+pointing `COMMUNITY_CONFIG` at the committed example did not help either,
+because the dynamic import is invisible to file tracing. `COMMUNITY_CONFIG_JSON`
 carries the whole config and needs no file to exist.
 
 The trap worth knowing before your own deploy: **anything the running instance
@@ -475,7 +475,7 @@ needs must be in the environment, not merely in the repository.** That has now
 bitten three times on the same project — the config, then `BADGE_SECRET` (unset
 for days, so every signed link was rejected and the demo advertised a feedback
 page that told each visitor their link was invalid), then a config section added
-in the repository while the deployed `HACKATHON_CONFIG_JSON` still predated it,
+in the repository while the deployed `COMMUNITY_CONFIG_JSON` still predated it,
 leaving the new pages silently empty.
 
 ## Three rules the code enforces
@@ -518,10 +518,10 @@ exactly the way a mail run does, quietly and for hours.
 
 Two files, and they answer different questions.
 
-### `hackathon.config.js` — what your event *is*
+### `community.config.js` — what your event *is*
 
 Tracks, rubric and weights, awards, scan kinds, modules, mail, and the pages
-people read. Copy `hackathon.config.example.js` and read it top to bottom: it is
+people read. Copy `community.config.example.js` and read it top to bottom: it is
 annotated, and every field in it exists because changing that thing used to mean
 editing code.
 

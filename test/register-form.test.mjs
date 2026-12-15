@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
 import { ensureSchema } from '../lib/schema.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 
 // Every domain resolves. What these tests exercise is the registration flow,

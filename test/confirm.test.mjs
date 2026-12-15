@@ -7,7 +7,7 @@ import { ensureSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { where, split, confirmRegistration } from '../lib/confirm.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 
