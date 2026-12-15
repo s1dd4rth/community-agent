@@ -1,0 +1,211 @@
+// `community-agent init` and `event add`, driven through main() with a scripted
+// io and a temp directory as the project. Nothing here touches the repository's
+// own config or .env.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { main } from '../lib/cli/index.js'
+import { validate } from '../lib/config.js'
+import { resolveModules } from '../lib/features.js'
+import { openFilePglite } from '../lib/db-pglite.js'
+
+let dir
+const savedDb = process.env.DATABASE_URL
+const savedJson = process.env.COMMUNITY_CONFIG_JSON
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), 'community-cli-'))
+  delete process.env.DATABASE_URL
+  delete process.env.COMMUNITY_CONFIG_JSON
+})
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+  if (savedDb === undefined) delete process.env.DATABASE_URL
+  else process.env.DATABASE_URL = savedDb
+  if (savedJson !== undefined) process.env.COMMUNITY_CONFIG_JSON = savedJson
+})
+
+// A scripted terminal. `answers` are consumed in order; asking when none are
+// left fails the test, which is how --yes proves it never asks.
+function scripted(answers = [], extra = {}) {
+  const asked = []
+  const out = []
+  const err = []
+  const io = {
+    cwd: dir,
+    asked,
+    lines: out,
+    errors: err,
+    async ask(question, opts = {}) {
+      asked.push({ question, ...opts })
+      if (!answers.length) throw new Error(`unexpected question: ${question}`)
+      return answers.shift()
+    },
+    async confirm(question, def) {
+      asked.push({ question })
+      if (!answers.length) throw new Error(`unexpected confirm: ${question}`)
+      const a = answers.shift()
+      return a === '' ? def : /^y/i.test(a)
+    },
+    out: (line) => out.push(String(line)),
+    err: (line) => err.push(String(line)),
+    ...extra,
+  }
+  return io
+}
+
+let loads = 0
+async function readConfig() {
+  const url = `${pathToFileURL(join(dir, 'community.config.js')).href}?t=${Date.now()}-${loads++}`
+  return (await import(url)).default
+}
+
+function readEnv() {
+  const env = {}
+  for (const line of readFileSync(join(dir, '.env'), 'utf8').split('\n')) {
+    const eq = line.indexOf('=')
+    if (eq > 0 && !line.startsWith('#')) env[line.slice(0, eq)] = line.slice(eq + 1)
+  }
+  return env
+}
+
+test('init --yes --type conference writes a config that validates and an .env with secrets', async () => {
+  const io = scripted()
+  const code = await main(['init', '--yes', '--type', 'conference', '--community', 'Riverside Makers'], io)
+  assert.equal(code, 0, io.errors.join('\n'))
+  assert.equal(io.asked.length, 0)
+
+  const config = await readConfig()
+  assert.doesNotThrow(() => validate(config))
+  assert.equal(config.site.name, 'Riverside Makers')
+  assert.equal(config.events.length, 1)
+  assert.equal(config.events[0].type, 'conference')
+  assert.ok(readFileSync(join(dir, 'community.config.js'), 'utf8').startsWith('export default {\n  '))
+
+  const env = readEnv()
+  assert.equal(env.DATABASE_URL, 'pglite:./.data/community')
+  assert.equal(env.MAIL_PROVIDER, 'console')
+  for (const key of ['ADMIN_TOKEN', 'BADGE_SECRET', 'UNSUBSCRIBE_SECRET']) {
+    assert.match(env[key], /^[A-Za-z0-9_-]{32}$/, key)
+  }
+  assert.notEqual(env.ADMIN_TOKEN, env.BADGE_SECRET)
+
+  // Secrets never reach the terminal; the next steps do.
+  const printed = io.lines.join('\n')
+  for (const key of ['ADMIN_TOKEN', 'BADGE_SECRET', 'UNSUBSCRIBE_SECRET']) {
+    assert.ok(!printed.includes(env[key]), `${key} was printed`)
+  }
+  assert.match(printed, /npm run dev/)
+  assert.match(printed, new RegExp(`/events/${config.events[0].slug}`))
+  assert.match(printed, /npm run demo/)
+
+  // The tables the conference needs exist.
+  const pg = await openFilePglite(join(dir, '.data', 'community'))
+  try {
+    const rows = (await pg.query(`select table_name from information_schema.tables where table_name in ('registrations', 'checkins', 'teams')`)).rows
+    assert.deepEqual(rows.map((r) => r.table_name).sort(), ['checkins', 'registrations'])
+  } finally { await pg.close() }
+})
+
+test('the first question is what you are running', async () => {
+  const io = scripted([])
+  await main(['init'], io).catch(() => {})
+  assert.equal(io.asked[0].question, 'What are you running?')
+  assert.deepEqual(io.asked[0].choices, ['Conference', 'Hackathon', 'Meetup series'])
+})
+
+test('features default from the preset and --features adjusts them', async () => {
+  const io = scripted()
+  const code = await main(['init', '--yes', '--type', 'hackathon', '--slug', 'hack-27', '--features', '-feedback,import'], io)
+  assert.equal(code, 0, io.errors.join('\n'))
+  const config = await readConfig()
+  const event = config.events.find((e) => e.slug === 'hack-27')
+  const modules = resolveModules(event.type, event.modules)
+  assert.equal(modules.feedback, false)
+  assert.equal(modules.import, true)
+  assert.equal(modules.judging, true)                  // still the preset
+  // Judging is on, so placeholder tracks and a rubric make it validate, and the
+  // next steps say to edit them.
+  assert.doesNotThrow(() => validate(config))
+  assert.ok(event.tracks.length > 0)
+  assert.match(io.lines.join('\n'), /tracks and rubric/i)
+
+  const other = scripted()
+  assert.equal(await main(['init', '--yes', '--type', 'conference', '--slug', 'c', '--features', 'judging'], other), 1)
+  assert.match(other.errors.join('\n'), /judging needs teams/)
+})
+
+test('re-running init keeps hand edits and data', async () => {
+  assert.equal(await main(['init', '--yes', '--type', 'conference', '--slug', 'conf-27'], scripted()), 0)
+
+  const file = join(dir, 'community.config.js')
+  const edited = readFileSync(file, 'utf8').replace('"site": {', '"site": {\n    "tagline": "Hand written.",')
+  writeFileSync(file, edited)
+
+  const dbPath = join(dir, '.data', 'community')
+  let pg = await openFilePglite(dbPath)
+  await pg.query(`insert into registrations (email, name, event_slug) values ('asha@example.org', 'Asha Rao', 'conf-27')`)
+  await pg.close()
+  const envBefore = readFileSync(join(dir, '.env'), 'utf8')
+
+  const io = scripted()
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--slug', 'meetup-may'], io), 0, io.errors.join('\n'))
+
+  const config = await readConfig()
+  assert.equal(config.site.tagline, 'Hand written.')
+  assert.deepEqual(config.events.map((e) => e.slug), ['conf-27', 'meetup-may'])
+  assert.equal(readFileSync(join(dir, '.env'), 'utf8'), envBefore)
+
+  pg = await openFilePglite(dbPath)
+  try {
+    const rows = (await pg.query('select email from registrations')).rows
+    assert.deepEqual(rows, [{ email: 'asha@example.org' }])
+  } finally { await pg.close() }
+})
+
+test('.env keys that exist are never overwritten', async () => {
+  writeFileSync(join(dir, '.env'), '# mine\nADMIN_TOKEN=keep-this-one\nMAIL_PROVIDER=smtp\nBADGE_SECRET=\n')
+  assert.equal(await main(['init', '--yes', '--type', 'meetup'], scripted()), 0)
+  const env = readEnv()
+  assert.equal(env.ADMIN_TOKEN, 'keep-this-one')
+  assert.equal(env.MAIL_PROVIDER, 'smtp')
+  assert.match(env.BADGE_SECRET, /^[A-Za-z0-9_-]{32}$/)   // empty counts as missing
+  assert.match(env.UNSUBSCRIBE_SECRET, /^[A-Za-z0-9_-]{32}$/)
+  assert.ok(readFileSync(join(dir, '.env'), 'utf8').startsWith('# mine\n'))
+})
+
+test('event add refuses a slug that exists', async () => {
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--slug', 'meetup-may'], scripted()), 0)
+  const before = readFileSync(join(dir, 'community.config.js'), 'utf8')
+  const io = scripted()
+  assert.equal(await main(['event', 'add', '--yes', '--type', 'meetup', '--slug', 'meetup-may'], io), 1)
+  assert.match(io.errors.join('\n'), /meetup-may/)
+  assert.equal(readFileSync(join(dir, 'community.config.js'), 'utf8'), before)
+
+  const ok = scripted()
+  assert.equal(await main(['event', 'add', '--yes', '--type', 'hackathon', '--slug', 'hack-june', '--start', '2027-06-05', '--end', '2027-06-06'], ok), 0, ok.errors.join('\n'))
+  const config = await readConfig()
+  assert.deepEqual(config.events.map((e) => e.slug), ['meetup-may', 'hack-june'])
+  assert.doesNotThrow(() => validate(config))
+})
+
+test('a bad --database-url is not written', async () => {
+  const io = scripted([], { connect: async () => { throw new Error('password authentication failed') } })
+  const url = 'postgres://someone:hunter2@ep-example.neon.tech/db'
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--where', 'neon', '--database-url', url], io), 1)
+  const said = io.errors.join('\n')
+  assert.match(said, /password authentication failed/)
+  assert.match(said, /neon\.tech/i)                     // the sign-up steps
+  assert.ok(!said.includes('hunter2'))
+  assert.ok(!existsSync(join(dir, '.env')) || !readFileSync(join(dir, '.env'), 'utf8').includes(url))
+  assert.ok(!existsSync(join(dir, 'community.config.js')))
+})
+
+test('an unknown command prints usage and returns 2', async () => {
+  const io = scripted()
+  assert.equal(await main(['frobnicate'], io), 2)
+  assert.match(io.errors.join('\n'), /Usage: community-agent/)
+})
