@@ -227,3 +227,21 @@ test('the server-rendered form refuses x@college.edu.con once and accepts it whe
   const [{ n }] = await rows("select count(*)::int as n from registrations where email=$$x@college.edu.con$$")
   assert.equal(n, 1)
 })
+
+test('/api/register honours site.emailDomains, like the server-rendered form', async () => {
+  const saved = process.env.COMMUNITY_CONFIG_JSON
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
+    site: { name: 'Example Community', url: 'https://example.org', emailDomains: ['naver.com'] },
+    events: [{ slug: 'domains-evening', title: 'Domains', start: '2027-06-01' }],
+  })
+  try {
+    const r = await api({ name: 'Gm Person', email: 'name@gmial.com', event: 'domains-evening' })
+    assert.equal(r.status, 200, 'gmail is not in this community list, so no correction')
+    const typo = await api({ name: 'Nv Person', email: 'name@navor.com', event: 'domains-evening' })
+    assert.equal(typo.status, 422)
+    assert.equal((await typo.json()).suggestion, 'name@naver.com')
+  } finally {
+    if (saved === undefined) delete process.env.COMMUNITY_CONFIG_JSON
+    else process.env.COMMUNITY_CONFIG_JSON = saved
+  }
+})
