@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { forEvent, withEvent } from '../lib/events.jsx'
 import { useTokenField } from '../lib/useTokenField.js'
 
 // Everything that ends up on paper.
@@ -96,7 +97,7 @@ const Certificate = ({ p, event }) => (
   </div>
 )
 
-export default function Print() {
+function Print({ event }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) || '')
   const tok = useTokenField()
   const [authError, setAuthError] = useState(null)
@@ -109,7 +110,7 @@ export default function Print() {
     setState({ status: 'loading' })
     setQrs({})
     try {
-      const r = await fetch(`/api/print?kind=${what}`, { headers: { Authorization: `Bearer ${tk}` } })
+      const r = await fetch(withEvent(`/api/print?kind=${what}`, event), { headers: { Authorization: `Bearer ${tk}` } })
       if (r.status === 401) {
         sessionStorage.removeItem(KEY)
         setToken('')
@@ -121,11 +122,11 @@ export default function Print() {
         setState({ status: 'refused', error: d.error, detail: d.detail })
         return
       }
-      setState({ status: 'ready', items: d.items, event: d.event })
+      setState({ status: 'ready', items: d.items, event: d.event, note: d.note || null })
     } catch {
       setState({ status: 'refused', detail: 'Could not reach the server. Nothing has been generated.' })
     }
-  }, [])
+  }, [event])
 
   useEffect(() => { if (token) load(token, kind) }, [token, kind, load])
 
@@ -173,6 +174,7 @@ export default function Print() {
       const missing = items.length - Object.keys(qrs).length
       if (missing > 0) out.push(`${missing} QR ${missing === 1 ? 'code is' : 'codes are'} still drawing. Wait for this to reach zero before printing.`)
     }
+    if (kind === 'certificates' && state.note) out.push(state.note)
     if (kind === 'certificates') {
       const absent = items.filter((p) => !p.attended).length
       if (absent) {
@@ -186,7 +188,7 @@ export default function Print() {
       if (noTable) out.push(`${noTable} ${noTable === 1 ? 'team has' : 'teams have'} no table number set. The card prints without one.`)
     }
     return out
-  }, [kind, items, qrs, onlyAttended])
+  }, [kind, items, qrs, onlyAttended, state.note])
 
   if (!token) {
     return (
@@ -408,3 +410,6 @@ const SHEET = `
   * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 }
 `
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Print, 'print', 'Print', 'light')

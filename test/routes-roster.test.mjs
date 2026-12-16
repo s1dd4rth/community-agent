@@ -40,7 +40,7 @@ async function boot() {
   await S.ensureFeedbackSchema()
   await S.ensureModuleSchema({ mentorNotes: true, coach: false })
   process.env.ADMIN_TOKEN = ADMIN
-  process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+  process.env.COMMUNITY_CONFIG = 'community.config.example.js'
   const { handle } = await import('../lib/http/app.js')
   return { pg, handle }
 }
@@ -61,9 +61,19 @@ test('registration is public, and refuses a row nobody could ever contact', { sk
   const { pg, handle } = await boot()
   try {
     const ok = await call(handle, 'POST', '/api/register', {
-      body: { name: 'Anitha R', email: 'anitha@example.org', payload: { institution: 'CIT' } },
+      body: { name: 'Anitha R', email: 'anitha@example.org', event: 'build-for-good-27', payload: { institution: 'CIT' } },
     })
     assert.equal(ok.status, 200, 'no token needed — registering is what a stranger does')
+
+    // The example runs three events, all taking registrations: naming none is
+    // ambiguous, and the answer says which ones there are.
+    const which = await call(handle, 'POST', '/api/register', {
+      body: { name: 'Anitha R', email: 'anitha@example.org' },
+    })
+    assert.equal(which.status, 400)
+    const w = await which.json()
+    assert.equal(w.error, 'event_required')
+    assert.deepEqual(w.events, ['what-testing-is-for', 'build-for-good-27', 'riverside-conf-27'])
 
     for (const body of [{ name: 'X' }, { email: 'x@y.z' }, {}]) {
       const bad = await call(handle, 'POST', '/api/register', { body })
@@ -102,7 +112,7 @@ test('a team can be created, listed, and given a member', { skip }, async () => 
     assert.ok(listed.teams.some((t) => t.code === team.code))
 
     const { db } = await import('../lib/db.js')
-    await db()`insert into participants (code, email, name) values ('P1','p1@example.org','Bharath S')`
+    await db()`insert into participants (event_slug, code, email, name) values ('build-for-good-27','P1','p1@example.org','Bharath S')`
 
     const added = await call(handle, 'POST', '/api/teams/members', {
       token: ADMIN, body: { team: team.code, participant: 'P1' },
@@ -199,5 +209,31 @@ test('a caller mistake reads as a caller mistake, not a server fault', { skip },
       token: ADMIN, body: { team: team.code, status: 'validated', reviewer: 'test' },
     })
     assert.equal(good.status, 200)
+  } finally { _resetForTests(); await pg.close?.() }
+})
+
+// I3. external_id is the import's key. A public body that could set it could
+// claim a real buyer's ticket number first, and the buyer's own row would then
+// be skipped by the import as "already there".
+test('I3: /api/register ignores a client-supplied externalId, so it cannot block an import', { skip }, async () => {
+  const { pg, handle } = await boot()
+  try {
+    const slug = 'riverside-conf-27'
+    const res = await call(handle, 'POST', '/api/register', {
+      body: { name: 'Mallory', email: 'mallory@example.org', event: slug, externalId: `ticket9:${slug}:R1001` },
+    })
+    assert.equal(res.status, 200)
+    const [row] = (await pg.query("select external_id from registrations where email = 'mallory@example.org'")).rows
+    assert.equal(row.external_id, null, 'a site sign-up never carries an external id')
+
+    const { parseCsv } = await import('../lib/csv.js')
+    const { planImport, applyImport } = await import('../lib/import.js')
+    const { readFileSync } = await import('node:fs')
+    const ticket9 = JSON.parse(readFileSync(new URL('../docs/import-mappings/ticket9.json', import.meta.url), 'utf8'))
+    const plan = await planImport({ eventSlug: slug, rows: parseCsv('Receipt,Name,Email\nR1001,Asha Rao,asha@example.org\n'), mapping: ticket9 })
+    assert.equal(plan.add.length, 1, 'the buyer is still to be added')
+    assert.deepEqual(await applyImport(plan), { added: 1 })
+    const buyer = (await pg.query("select external_id from registrations where email = 'asha@example.org'")).rows
+    assert.deepEqual(buyer, [{ external_id: `ticket9:${slug}:R1001` }])
   } finally { _resetForTests(); await pg.close?.() }
 })

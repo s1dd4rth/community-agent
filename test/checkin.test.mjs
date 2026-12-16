@@ -16,15 +16,16 @@ import { record } from '../lib/registrations.js'
 import { passSig, passValid, passUrl, readPass, normaliseDeskCode, newDeskCode } from '../lib/checkin.js'
 import { confirmRegistration } from '../lib/confirm.js'
 
-process.env.HACKATHON_CONFIG_JSON = JSON.stringify({
+process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
   site: {
     name: 'Example Meetup',
     url: 'https://www.example.org',
-    events: [
-      { slug: 'first-meetup', title: 'The First Meetup', start: '2027-05-01', time: '18:30', venue: 'Example Hall' },
-      { slug: 'second-meetup', title: 'The Second Meetup', start: '2027-06-05', time: '18:30' },
-    ],
-  },  mail: { from: 'Example Meetup <hello@example.org>', provider: 'console' },
+  },
+  events: [
+    { slug: 'first-meetup', title: 'The First Meetup', start: '2027-05-01', time: '18:30', venue: 'Example Hall' },
+    { slug: 'second-meetup', title: 'The Second Meetup', start: '2027-06-05', time: '18:30' },
+  ],
+  mail: { from: 'Example Meetup <hello@example.org>', provider: 'console' },
 })
 process.env.MAIL_PROVIDER = 'console'
 process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
@@ -242,7 +243,7 @@ test('the confirmation carries the pass link, and says a name works just as well
   try {
     await confirmRegistration({
       name: 'Asha', email: 'asha@example.org', registrationId: reg.id,
-      event: { slug: EVENT, title: 'The First Meetup', start: '2027-05-01', venue: 'Example Hall' },
+      event: { slug: EVENT, title: 'The First Meetup', start: '2027-05-01', venue: 'Example Hall', checkin: true },
       site: { name: 'Example Meetup', url: ORIGIN },
     })
   } finally {
@@ -251,6 +252,34 @@ test('the confirmation carries the pass link, and says a name works just as well
   const body = printed.join('\n')
   assert.match(body, new RegExp(`${ORIGIN}/pass\\?r=${reg.id}&s=${passSig(reg.id)}`))
   assert.match(body, /Giving your name works just as well/)
+})
+
+// m1. A pass for an event with check-in off is a QR nobody will scan.
+test('m1: with check-in off for the event, the confirmation carries no pass link', async () => {
+  const reg = await record({ email: 'nopass@example.org', name: 'Nila', eventSlug: 'no-door' })
+  const printed = []
+  const log = console.log
+  console.log = (...a) => printed.push(a.join(' '))
+  try {
+    await confirmRegistration({
+      name: 'Nila', email: 'nopass@example.org', registrationId: reg.id,
+      event: { slug: 'no-door', title: 'An Evening', start: '2027-05-01', venue: 'Example Hall', checkin: false },
+      site: { name: 'Example Meetup', url: ORIGIN },
+    })
+  } finally {
+    console.log = log
+  }
+  const body = printed.join('\n')
+  assert.match(body, /TO {6}nopass@example\.org/)
+  assert.doesNotMatch(body, /\/pass\?r=/)
+  assert.doesNotMatch(body, /Giving your name works just as well/)
+
+  const { readSite } = await import('../lib/site.js')
+  const { events } = readSite({ events: [
+    { slug: 'no-door', title: 'An Evening', start: '2027-05-01', modules: { checkin: false } },
+    { slug: 'door', title: 'A Conference', type: 'conference', start: '2027-05-02' },
+  ] }, '2027-01-01')
+  assert.deepEqual(Object.fromEntries(events.map((e) => [e.slug, e.checkin])), { 'no-door': false, door: true })
 })
 
 test('the dashboard shows who is in, against how many registered', async () => {
@@ -276,4 +305,32 @@ test('/scan on a site with no hackathon goes to the door screen', async () => {
   const r = await call('GET', '/scan')
   assert.equal(r.status, 302)
   assert.equal(r.headers.get('location'), '/checkin')
+})
+
+// m2. The routes were gated on "some event has check-in". A desk code for an
+// event that switched check-in off still opened its roster and checked people in.
+test('m2: desk and organiser routes answer 404 for an event whose check-in is off', async () => {
+  const reg = await record({ email: 'gated@example.org', name: 'Gated', eventSlug: EVENT })
+  const d = await desk(EVENT)
+  const before = process.env.COMMUNITY_CONFIG_JSON
+  const config = JSON.parse(before)
+  config.events[0].modules = { checkin: false }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(config)
+  try {
+    for (const [what, r] of [
+      ['desk', await call('GET', '/api/checkin/desk', { token: d.code })],
+      ['roster', await call('GET', '/api/checkin/roster', { token: d.code })],
+      ['check in', await call('POST', '/api/checkin', { token: d.code, body: { items: [{ client_scan_id: 'm2', r: String(reg.id), manual: true }] } })],
+      ['list desks', await call('GET', `/api/checkin/desks?event=${EVENT}`, { token: ADMIN })],
+      ['make a desk', await call('POST', '/api/checkin/desks', { token: ADMIN, body: { event: EVENT, name: 'Side door' } })],
+    ]) {
+      assert.equal(r.status, 404, what)
+      assert.deepEqual(await r.json(), { ok: false, error: 'not_found' }, what)
+    }
+    assert.equal((await pg.query('select count(*)::int n from checkins')).rows[0].n, 0, 'nobody was checked in')
+    // The event that still has check-in still answers.
+    assert.equal((await call('GET', `/api/checkin/desks?event=${OTHER}`, { token: ADMIN })).status, 200)
+  } finally {
+    process.env.COMMUNITY_CONFIG_JSON = before
+  }
 })

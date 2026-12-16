@@ -1,7 +1,8 @@
 subject: {{ team.name }} — you're in, here's what happens next
+
 Hi {{ team.name }},
 
-You are registered for {{ event.name }} at {{ event.venue }}, {{ event.start }}.
+You are registered for {{ event.title }} at {{ event.venue }}, {{ event.start }}.
 
 Your team code is {{ team.code }}. Bring it — everything at the door, and every
 meal, is a scan of the badge we issue against it.
@@ -15,6 +16,6 @@ What to do before the day:
 That last one is the difference between the teams that do well and the teams
 that do not. It is worth more than another evening of code.
 
-{{ event.site }}
+{{ event.url }}
 
-{{ event.name }}
+{{ event.title }}

@@ -1,5 +1,9 @@
 // Renders the explainer video from the real screens.
 //
+// HISTORY: this renders the buildathon-agent explainer, from before the project
+// became community-agent. Its titles and repository link are that film's and
+// are left as they were cut; re-rendering it would need a new script first.
+//
 //   node docs/video/build.mjs          → docs/video/buildathon-agent.mp4
 //
 // Every product shot in the film is a screenshot of the actual page taken at
@@ -141,7 +145,7 @@ const SCENES = [
       <pre class="code">git clone …/buildathon-agent
 npm install
 cp .env.example .env
-cp hackathon.config.example.js hackathon.config.js
+cp community.config.example.js community.config.js
 npm run setup
 npm start</pre></div>` },
 

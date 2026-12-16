@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readSite, coverage, nextUp, indexOf, youtubeId, FORMATS, RESERVED } from '../lib/site.js'
 
-const one = (e, today) => readSite({ site: { events: [e] } }, today)
+const one = (e, today) => readSite({ events: [e] }, today)
 const ok = (e, today) => one(e, today).events[0]
 
 const GARDEN = { slug: 'what-testing-is-for', title: 'What testing is actually for', start: '2025-11-30', format: 'workshop' }
@@ -12,10 +12,10 @@ test('never throws, whatever is in it', () => {
   // must not be able to stop the server booting on the morning of the event
   // that is happening today.
   const horrors = [
-    undefined, null, 'a string', 42, [], { site: null }, { site: { events: 'no' } },
-    { site: { events: [null, undefined, 0, 'x', []] } },
-    { site: { events: [{ slug: {}, title: [], start: 7, speakers: 'no', before: 3 }] } },
-    { site: { events: [{ ...GARDEN, recording: { youtubeId: {} }, end: [] }] } },
+    undefined, null, 'a string', 42, [], { site: null }, { events: 'no' },
+    { events: [null, undefined, 0, 'x', []] },
+    { events: [{ slug: {}, title: [], start: 7, speakers: 'no', before: 3 }] },
+    { events: [{ ...GARDEN, recording: { youtubeId: {} }, end: [] }] },
   ]
   for (const c of horrors) {
     const out = readSite(c)
@@ -65,7 +65,7 @@ test('reserved slugs are refused rather than silently shadowed', () => {
 })
 
 test('a duplicate slug drops the second, keeping the first', () => {
-  const out = readSite({ site: { events: [GARDEN, { ...GARDEN, title: 'Impostor' }] } })
+  const out = readSite({ events: [GARDEN, { ...GARDEN, title: 'Impostor' }] })
   assert.equal(out.events.length, 1)
   assert.equal(out.events[0].title, 'What testing is actually for')
   assert.match(out.problems.join(' '), /appears twice/)
@@ -125,21 +125,21 @@ test('before and after are separate halves, and after starts empty', () => {
 })
 
 test('newest first, because that answers "is this still alive"', () => {
-  const out = readSite({ site: { events: [
+  const out = readSite({ events: [
     { slug: 'a', title: 'A', start: '2023-04-13' },
     { slug: 'c', title: 'C', start: '2026-05-30' },
     { slug: 'b', title: 'B', start: '2025-11-30' },
-  ] } })
+  ] })
   assert.deepEqual(out.events.map((e) => e.slug), ['c', 'b', 'a'])
 })
 
 test('coverage reports the gap it exists to make visible', () => {
-  const out = readSite({ site: { events: [
+  const out = readSite({ events: [
     { slug: 'written', title: 'W', start: '2025-01-01', after: 'It happened.', recording: 'qjURDNwwJP4' },
     { slug: 'recorded', title: 'R', start: '2025-02-01', recording: 'bibEQqIlS5Y' },
     { slug: 'neither', title: 'N', start: '2025-03-01' },
     { slug: 'future', title: 'F', start: '2027-01-01' },
-  ] } }, '2026-08-25')
+  ] }, '2026-08-25')
 
   const c = coverage(out.events)
   assert.equal(c.past, 3, 'the future event is not part of the denominator')
@@ -152,17 +152,17 @@ test('coverage reports the gap it exists to make visible', () => {
 })
 
 test('nextUp is the soonest upcoming, not the newest', () => {
-  const out = readSite({ site: { events: [
+  const out = readSite({ events: [
     { slug: 'far', title: 'Far', start: '2027-06-01' },
     { slug: 'soon', title: 'Soon', start: '2026-09-01' },
     { slug: 'gone', title: 'Gone', start: '2020-01-01' },
-  ] } }, '2026-08-25')
+  ] }, '2026-08-25')
   assert.equal(nextUp(out.events).slug, 'soon')
   assert.equal(nextUp(out.events.filter((e) => e.past)), null)
 })
 
 test('the index carries what a listing needs and no prose', () => {
-  const out = readSite({ site: { events: [{ ...GARDEN, before: ['x'], after: ['y'] }] } })
+  const out = readSite({ events: [{ ...GARDEN, before: ['x'], after: ['y'] }] })
   const [row] = indexOf(out.events)
   assert.equal(row.title, 'What testing is actually for')
   assert.equal(row.before, undefined, 'a listing must not ship every page')
@@ -203,9 +203,9 @@ test('a price that is not a number is reported rather than guessed at', () => {
 })
 
 test('a currency is three letters or it is nothing', () => {
-  assert.equal(readSite({ site: { currency: 'inr', events: [] } }).site.currency, 'INR')
-  assert.equal(readSite({ site: { currency: 'rupees', events: [] } }).site.currency, null)
-  assert.equal(readSite({ site: { events: [] } }).site.currency, null)
+  assert.equal(readSite({ site: { currency: 'inr' }, events: [] }).site.currency, 'INR')
+  assert.equal(readSite({ site: { currency: 'rupees' }, events: [] }).site.currency, null)
+  assert.equal(readSite({ events: [] }).site.currency, null)
 })
 
 test('a poster is kept as written, path or URL', () => {
@@ -222,8 +222,8 @@ test('an organiser is read like a speaker, and keeps their other profiles', () =
         'Grace',
         { role: 'Treasurer' },
       ],
-      events: [],
     },
+    events: [],
   })
 
   // Three in, two out: a person with no name is not a person.
@@ -240,7 +240,7 @@ test('an organiser is read like a speaker, and keeps their other profiles', () =
 
 test('sameAs never invents entries, and survives being given nonsense', () => {
   const { site } = readSite({
-    site: { organisers: [{ name: 'Ada' }, { name: 'Bo', sameAs: 'https://one.example' }, { name: 'Cy', sameAs: [null, '', 'https://ok.example'] }], events: [] },
+    site: { organisers: [{ name: 'Ada' }, { name: 'Bo', sameAs: 'https://one.example' }, { name: 'Cy', sameAs: [null, '', 'https://ok.example'] }] }, events: [],
   })
   // Absent is an empty list, not undefined: every caller can read .length.
   assert.deepEqual(site.organisers[0].sameAs, [])

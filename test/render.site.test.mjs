@@ -11,28 +11,28 @@ const CONFIG = {
     url: 'https://example.org',
     city: 'Your City',
     subscribeUrl: 'https://groups.google.com/g/the-product-space/',
-    events: [
-      {
-        slug: 'what-testing-is-for',
-        title: 'What testing is actually for',
-        start: '2025-11-30',
-        format: 'workshop',
-        venue: 'The Old Library',
-        city: 'Your City',
-        speakers: [{ name: 'C. Speaker', url: 'https://www.linkedin.com/in/c-speaker', role: 'Co-founder, The Old Library' }],
-        before: ['Are your teams burning out?'],
-      },
-      {
-        slug: 'first-gathering',
-        title: 'The first one',
-        start: '2025-09-20',
-        end: '2025-09-21',
-        format: 'camp',
-        recording: 'qjURDNwwJP4',
-        after: ['We argued about whether a camp scales.'],
-      },
-    ],
   },
+  events: [
+    {
+      slug: 'what-testing-is-for',
+      title: 'What testing is actually for',
+      start: '2025-11-30',
+      format: 'workshop',
+      venue: 'The Old Library',
+      city: 'Your City',
+      speakers: [{ name: 'C. Speaker', url: 'https://www.linkedin.com/in/c-speaker', role: 'Co-founder, The Old Library' }],
+      before: ['Are your teams burning out?'],
+    },
+    {
+      slug: 'first-gathering',
+      title: 'The first one',
+      start: '2025-09-20',
+      end: '2025-09-21',
+      format: 'camp',
+      recording: 'qjURDNwwJP4',
+      after: ['We argued about whether a camp scales.'],
+    },
+  ],
 }
 
 const { site, events } = readSite(CONFIG, '2026-08-25')
@@ -72,12 +72,12 @@ test('nothing interpolated escapes into markup', () => {
     site: {
       name: XSS, tagline: XSS, description: XSS, city: XSS,
       url: 'https://example.org', subscribeUrl: XSS,
-      events: [{
-        slug: 'nasty', title: XSS, start: '2025-01-01', format: 'workshop',
-        venue: XSS, before: [XSS], after: [XSS], summary: XSS,
-        speakers: [{ name: XSS, url: XSS, role: XSS }],
-      }],
     },
+    events: [{
+      slug: 'nasty', title: XSS, start: '2025-01-01', format: 'workshop',
+      venue: XSS, before: [XSS], after: [XSS], summary: XSS,
+      speakers: [{ name: XSS, url: XSS, role: XSS }],
+    }],
   }, '2026-08-25')
 
   for (const [name, page] of [
@@ -223,18 +223,18 @@ test('robots keeps the operational screens out of the index', () => {
 const UPCOMING = readSite({
   site: {
     name: 'Riverside Makers', url: 'https://example.org',
-    events: [{
-      slug: 'driving-digital', title: 'Driving Digital in Traditional Spaces',
-      start: '2026-10-10', format: 'panel', attendance: 'offline', city: 'Your City',
-      registrationUrl: 'https://example.org/register',
-      speakers: [{ name: 'Manoj Kumar Venkataramanan' }, { name: 'Senduran GK' }],
-      before: ['Product management looks completely different when technology is the enabler.'],
-      agenda: [
-        { at: '00:00 – 00:15', title: 'Welcome and context setting', detail: 'Speaker introductions.' },
-        { at: '01:15 – 01:30', title: 'Audience Q&A' },
-      ],
-    }],
   },
+  events: [{
+    slug: 'driving-digital', title: 'Driving Digital in Traditional Spaces',
+    start: '2026-10-10', format: 'panel', attendance: 'offline', city: 'Your City',
+    registrationUrl: 'https://example.org/register',
+    speakers: [{ name: 'Manoj Kumar Venkataramanan' }, { name: 'Senduran GK' }],
+    before: ['Product management looks completely different when technology is the enabler.'],
+    agenda: [
+      { at: '00:00 – 00:15', title: 'Welcome and context setting', detail: 'Speaker introductions.' },
+      { at: '01:15 – 01:30', title: 'Audience Q&A' },
+    ],
+  }],
 }, '2026-08-26')
 const soon = UPCOMING.events[0]
 
@@ -268,14 +268,14 @@ test('attendance mode is stated, never inferred from a venue', () => {
   assert.equal(JSON.parse(eventPage(written, site).match(/ld\+json">([\s\S]*?)<\/script>/)[1]).eventStatus, undefined)
 
   // An event whose config says nothing claims nothing.
-  const silent = readSite({ site: { url: 'https://x.org', events: [{ slug: 'q', title: 'Q', start: '2027-01-01' }] } }, '2026-08-26')
+  const silent = readSite({ site: { url: 'https://x.org' }, events: [{ slug: 'q', title: 'Q', start: '2027-01-01' }] }, '2026-08-26')
   const b = JSON.parse(eventPage(silent.events[0], silent.site).match(/ld\+json">([\s\S]*?)<\/script>/)[1])
   assert.equal(b.eventAttendanceMode, undefined)
   assert.equal(b.location, undefined)
 })
 
 test('a bad attendance value is ignored, and the event survives', () => {
-  const out = readSite({ site: { events: [{ slug: 'q', title: 'Q', start: '2027-01-01', attendance: 'hybrid-ish' }] } })
+  const out = readSite({ events: [{ slug: 'q', title: 'Q', start: '2027-01-01', attendance: 'hybrid-ish' }] })
   assert.equal(out.events.length, 1)
   assert.equal(out.events[0].attendance, null)
   assert.match(out.problems.join(' '), /attendance/)
@@ -307,12 +307,12 @@ test('an agenda with no clock time is still an agenda', () => {
 const PRICED = readSite({
   site: {
     name: 'Riverside Makers', url: 'https://example.org', currency: 'INR',
-    events: [
-      { slug: 'paid', title: 'Paid', start: '2027-01-01', price: 650, poster: '/posters/paid.png' },
-      { slug: 'free', title: 'Free', start: '2027-01-02', price: 0 },
-      { slug: 'unsaid', title: 'Unsaid', start: '2027-01-03' },
-    ],
   },
+  events: [
+    { slug: 'paid', title: 'Paid', start: '2027-01-01', price: 650, poster: '/posters/paid.png' },
+    { slug: 'free', title: 'Free', start: '2027-01-02', price: 0 },
+    { slug: 'unsaid', title: 'Unsaid', start: '2027-01-03' },
+  ],
 }, '2026-08-25')
 const priced = (slug) => eventPage(PRICED.events.find((e) => e.slug === slug), PRICED.site)
 
@@ -353,7 +353,8 @@ test('no price recorded publishes no offer at all', () => {
 test('a price with no currency is not published as a bare number', () => {
   // "650" is a different fact in rupees, dollars and yen.
   const noCur = readSite({
-    site: { name: 'X', url: 'https://example.org', events: [{ slug: 'p', title: 'P', start: '2027-01-01', price: 650 }] },
+    site: { name: 'X', url: 'https://example.org' },
+    events: [{ slug: 'p', title: 'P', start: '2027-01-01', price: 650 }],
   }, '2026-08-25')
   const page = eventPage(noCur.events[0], noCur.site)
   assert.doesNotMatch(page, /"offers"/)
@@ -382,8 +383,8 @@ test('who runs this is stated on the homepage and on every event page', () => {
         { name: 'Ada', role: 'Convenor', url: 'https://ada.example', sameAs: ['https://www.linkedin.com/in/ada'] },
         { name: 'Grace' },
       ],
-      events: [{ slug: 'g', title: 'G', start: '2025-01-01' }],
     },
+    events: [{ slug: 'g', title: 'G', start: '2025-01-01' }],
   }, '2026-08-27')
 
   const eventLd = JSON.parse(eventPage(withPeople.events[0], withPeople.site)
@@ -422,4 +423,18 @@ test('a community that names no organisers says nothing about members', () => {
   assert.equal(ld.member, undefined)
   const ev = JSON.parse(eventPage(events[0], site).match(/application\/ld\+json">([\s\S]*?)<\/script>/)[1])
   assert.equal(ev.organizer.member, undefined)
+})
+
+test('an album is a link on the event page, and absent leaves no trace', () => {
+  const out = readSite({
+    site: { name: 'X', url: 'https://example.org' },
+    events: [
+      { slug: 'with', title: 'With', start: '2025-01-01', album: 'https://photos.example.org/with' },
+      { slug: 'without', title: 'Without', start: '2025-01-02' },
+    ],
+  }, '2026-08-25')
+  const page = (slug) => eventPage(out.events.find((e) => e.slug === slug), out.site)
+  assert.match(page('with'), /<a href="https:\/\/photos\.example\.org\/with" rel="noopener">Photos from the day<\/a>/)
+  assert.doesNotMatch(page('without'), /Photos from the day/)
+  assert.equal(out.events.find((e) => e.slug === 'with').type, 'meetup', 'type defaults to meetup')
 })

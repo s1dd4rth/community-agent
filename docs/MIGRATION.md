@@ -278,3 +278,119 @@ The honest claim survives intact and should stay in the README: the designs are
 proven at a 1,031-registration event, and this implementation has still run
 none. Moving proven interface code across raises the odds; it does not make the
 platform battle-tested, and nothing here should be written as though it did.
+
+## From buildathon-agent
+
+`buildathon-agent` is now `community-agent`, a clean break with no compatibility
+layer. Three renames, and the old names are not read anywhere:
+
+- `hackathon.config.js` is now `community.config.js` (and `hackathon.config.example.js` is `community.config.example.js`).
+- `HACKATHON_CONFIG` is now `COMMUNITY_CONFIG`.
+- `HACKATHON_CONFIG_JSON` is now `COMMUNITY_CONFIG_JSON`.
+
+Rename your config file and set the new variables on your host before you deploy.
+
+The `.env` keys that change are the two above: `HACKATHON_CONFIG` becomes
+`COMMUNITY_CONFIG` and `HACKATHON_CONFIG_JSON` becomes `COMMUNITY_CONFIG_JSON`.
+Every other key (`DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, the mail keys)
+keeps its name.
+
+### Reshaping the config: one event becomes `events[]`
+
+A buildathon-agent config ran one event from blocks at the top level. A
+community-agent config runs any number, so those blocks move inside an entry
+of `events[]`, and the archive's `site.events` joins them there. The old keys
+are refused by name — `event`, `tracks`, `rubric`, `awards`, `scanKinds`,
+`milestones`, `modules` at the top level, and `site.events` — each with
+"<key> moved into events[] — see docs/MIGRATION.md (From buildathon-agent)",
+rather than validating with no events and every feature quietly off.
+
+Before (buildathon-agent):
+
+```js
+export default {
+  event: { name: 'Build for Good 2027', start: '2027-03-06', end: '2027-03-07',
+           timezone: 'Asia/Kolkata', venue: 'Your College, Your City' },
+  site: {
+    name: 'Riverside Makers', url: 'https://example.org',
+    events: [{ slug: 'making-things-people-keep', title: 'Making things people keep', start: '2027-04-18', format: 'meetup' }],
+  },
+  tracks: [{ id: 'health', label: 'Health' }],
+  rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+  awards: { /* … */ },
+  scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+  modules: { milestones: true, mentorNotes: true, coach: false },
+  milestones: [ /* … */ ],
+  coach: { provider: 'echo' },
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+After (community-agent):
+
+```js
+export default {
+  timezone: 'Asia/Kolkata',
+  site: { name: 'Riverside Makers', url: 'https://example.org' },
+  events: [
+    {
+      slug: 'build-for-good-27', type: 'hackathon', title: 'Build for Good 2027',
+      start: '2027-03-06', end: '2027-03-07', venue: 'Your College, Your City',
+      tracks: [{ id: 'health', label: 'Health' }],
+      rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+      awards: { /* … */ },
+      scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+      modules: { milestones: true, mentorNotes: true, coach: false },
+      milestones: [ /* … */ ],
+      coach: { provider: 'echo' },
+    },
+    // What was site.events: each archive entry is an event too.
+    { slug: 'making-things-people-keep', type: 'meetup', title: 'Making things people keep', start: '2027-04-18' },
+  ],
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+`event.name` becomes the event's `title`, and it needs a `slug` (the address
+of its page and the value every row of its data carries). `event.timezone`
+becomes the top-level `timezone`, which an event may override with its own.
+`type` decides which features start ticked; `modules` changes them per event.
+Use the slug you choose here in the SQL below.
+
+### Upgrading a database that already has an event in it
+
+A buildathon-agent database ran one event, so its rows carry no event. Every
+event-specific table now has an `event_slug` column, and the upgrade adds it
+with the value `''` rather than guessing which event the rows belong to.
+
+1. **Re-run setup after upgrading** (`npm run setup`, or `community-agent setup`).
+   It adds the `event_slug` columns and the per-event unique indexes, and keeps
+   every row. Until it has run, the code asks for columns the database does not
+   have.
+2. **Give the old rows their event.** Rows with `event_slug = ''` belong to no
+   event, so no screen, count or command reaches them. That includes station
+   tokens and judge codes minted before the upgrade: every scanner and judging
+   request made with one, at any event and whether or not it names one, is
+   answered `403 { "ok": false, "error": "credential_needs_event", "message": … }`,
+   the message telling the organiser to issue a new one or backfill it. Nothing
+   is recorded. Either mint new ones for the event with `stations.mint()` and
+   `judging.addJudge()`, or give the old rows their event with the SQL below
+   (`stations` and `judges` are in the list). Old
+   feedback links for participants left at `''` stop working until those
+   participants are backfilled.
+
+   Pick the slug of the event in `community.config.js` that these rows belong
+   to, and run, for each table below that exists in your database:
+
+   ```sql
+   update <table> set event_slug = '<slug>' where event_slug = '';
+   ```
+
+   The tables: `registrations`, `participants`, `teams`, `team_events`,
+   `proposals`, `reviews`, `repos`, `stations`, `scans`, `scan_rejects`,
+   `presence_log`, `judges`, `scores`, `feedback`, `mentor_notes`,
+   `coach_reviews`.
+
+   Do it in one transaction, and count first
+   (`select count(*) from <table> where event_slug = ''`) so you can say how
+   many rows moved.

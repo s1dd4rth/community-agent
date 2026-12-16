@@ -1,0 +1,6 @@
+{
+  "_unverified": true,
+  "_note": "Headers written from memory of a Razorpay payment export, not checked against a real file. Payment pages vary: check the header row of your own export.",
+  "source": "razorpay",
+  "columns": { "email": "Email", "name": "Name", "ticketId": "Payment ID" }
+}

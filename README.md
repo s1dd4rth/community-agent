@@ -1,66 +1,287 @@
-# buildathon-agent
+# community-agent
 
-Run a hackathon or buildathon with an AI agent alongside you: registration
-through judging, plus the operational half — badges, scanning, meals, mentors,
-the live floor — that usually gets improvised on the day.
+Run your community's events with an AI agent alongside you: meetups,
+conferences and hackathons, from one config file. Registration with a signed
+pass, check-in at the door, guarded mail, and for a hackathon everything from
+teams through judging, plus the operational half — badges, scanning, meals,
+mentors, the live floor — that usually gets improvised on the day.
 
-The modules are small and explicit so an agent can drive them, and every
-destructive path is gated so it cannot drive them off a cliff. What an agent may
-do on its own, what it must ask about first, and the checks it runs before
-anything reaches a person are in [`AGENTS.md`](AGENTS.md).
+Clone it, run `init`, and run your events on your own copy. There is no hosted
+service and nobody to ask for an account.
 
-Every design in here was run against a real event first. Tech for Good 2026 was
-built as the proving ground for this: an event we ran ourselves, at full scale,
-so that what gets released is a system that has already met four hundred people
-in a queue rather than a set of good intentions.
+The modules are small and explicit so an agent can drive them, and every path
+that reaches a person is gated so it cannot drive them off a cliff. What an
+agent may do on its own, what it must ask about first, and the checks it runs
+before anything reaches a person are in [`AGENTS.md`](AGENTS.md).
+
+community-agent grew from **buildathon-agent**, a hackathon-only toolkit, and
+keeps its history: the commits, the designs proven at a 1,031-registration
+hackathon, and the scars below are that project's. Upgrading a buildathon-agent
+copy is covered in [`docs/MIGRATION.md`](docs/MIGRATION.md#from-buildathon-agent).
 
 **Status: designs proven, implementation new.** That distinction is the whole
 of the honest claim, and it is set out in [Provenance](#provenance) below.
 
-## See it first
+## Quick start
 
-**[buildathon-pi.vercel.app](https://buildathon-pi.vercel.app)** — a running
-instance, seeded, with the credentials printed on the front page. The scanner,
-the floor, a team editing its own proposal, the feedback form and what the
-answers say. It resets on every deploy, so nothing you do to it matters.
+```bash
+git clone https://github.com/s1dd4rth/community-agent my-event
+cd my-event && npm install
+npx community-agent init
+```
 
-Or run the same thing locally:
+`init` asks what you are running and walks through it:
+
+```
+What are you running?                 Conference · Hackathon · Meetup series
+What is the community called?         … then the event's title, address, dates, timezone, venue
+Features a conference starts with:
+  [x] registration  Registration
+  [ ] import        Import registrations
+  [x] checkin       Check-in at the door
+  [ ] teams         Teams
+  …
+Change any? Like "-feedback,import" (Enter keeps these)
+Where should the data live?           On this laptop · Neon (hosted Postgres)
+→ writes community.config.js and .env (with fresh secrets), creates the tables
+```
+
+Then:
+
+```bash
+npm run build      # the web app, into dist/
+npm start          # http://localhost:3000
+```
+
+`init` is re-runnable: run it again, or `npx community-agent event add`, to add
+an event or tick a feature, and it adds the tables without touching existing
+data. `npx community-agent init --yes` takes every default, for a script.
+
+**`npm run build` is part of the sequence, not an optional extra.** Every screen
+is a route in the web app, so an unbuilt checkout serves a 501 that says so
+rather than a page. CI runs these commands in this order on a fresh clone,
+which is the only way this stays true.
+
+### Try it first, with nothing set up
 
 ```bash
 npm install
 npm run build
-DEMO_MODE=1 ADMIN_TOKEN=demo npm start
+npm run demo
 ```
 
-A whole event, seeded at start-up: teams, people, badge scans, part-finished
-judging. No database, no configuration, nothing to clean up afterwards — the
-Postgres is compiled to WebAssembly and runs inside the process, so it resets
-every time you stop it. Open `/` for the tour; it prints the station tokens and
-judge code it minted, because a demo that describes a credential which does not
-work is worse than no demo.
+Every event in your `community.config.js` — or, on a fresh clone with none,
+in `community.config.example.js` — seeded at start-up. For the example that is
+a meetup and a conference with registrations and door check-ins, and a
+hackathon with teams, people, badge scans, part-finished judging and feedback.
+It needs no `.env`: in demo mode it always uses its own admin token and badge
+secret, even when `.env` has real ones (the tour prints the token, so it must
+never be yours), and the `console` mail provider, so it cannot email anyone. `DEMO_MODE` counts as on only for `1` or `true`.
+
+The hackathon half of the seed (teams, badge scans, scorecards) is written for
+the example's tracks, scan kinds and rubric. Against a hackathon of your own
+with different ones the demo still starts, but those invented teams, scans and
+scores will not line up with your config. To see the demo as intended, point it
+at the example: `COMMUNITY_CONFIG=community.config.example.js npm run demo`. Every name is invented
+and every address ends `@example.org`. No database, no configuration, nothing
+to clean up afterwards — the Postgres is compiled to WebAssembly and runs
+inside the process, so it resets every time you stop it. Open `/` for the tour:
+it lists each event with its checked-in-of-registered count, and prints the
+station tokens and judge code it minted, because a demo that describes a
+credential which does not work is worse than no demo.
 
 It runs the real schema and the real queries. A hand-written fake would have
 been smaller and would have drifted from the product inside a month.
 
-## Quick start
+A hosted copy from the buildathon-agent days, hackathon screens only, runs at
+**[buildathon-pi.vercel.app](https://buildathon-pi.vercel.app)**. It resets on
+every deploy.
+
+### On this laptop, or on Neon
+
+`init` asks where the data lives.
+
+- **This laptop**: `DATABASE_URL=pglite:./.data/community`. PGlite, Postgres
+  compiled to WebAssembly, keeps the data in a folder. Nothing to sign up for,
+  and the right place to try your own config. **One process at a time**:
+  PGlite holds the database in the memory of the process that opened it, so
+  two processes on one folder would each save their own copy and one's writes
+  would be lost. The first to open takes a lock (`.data/community.lock`, its
+  pid inside); a second — `import --commit` while `npm run dev` is running, say
+  — is refused with "Another process (pid N) has … open — stop the server
+  first, or point DATABASE_URL at Postgres." A lock left by a process that
+  crashed is taken over automatically.
+- **Neon**: a hosted Postgres with a free tier, for a deployment people reach.
+  Create a project at neon.tech, copy its `postgres://` connection string and
+  give it to `init --where neon --database-url '<string>'` (or paste it when
+  asked). Any other Postgres URL works the same way.
+
+The schema and queries are the same in both, so moving from one to the other is
+a change of `DATABASE_URL` and a `npm run setup`, not a port.
+
+## What it does
+
+A feature is switched on per event in `community.config.js` (`modules`). The
+event's `type` is only a preset that decides which start ticked; any mix is
+allowed. A feature no event switches on has no tables, its routes answer 404
+and its screen is left out of the app.
+
+| Feature | Meetup | Conference | Hackathon | What it is |
+|---|:-:|:-:|:-:|---|
+| Event pages and content | ✓ | ✓ | ✓ | `/events/<slug>`, past and upcoming, plus `content.pages` (FAQ, code of conduct, agenda) |
+| Registration | ✓ | ✓ | ✓ | On the event page, with a confirmation carrying a signed pass |
+| Check-in at the door | ✓ | ✓ | ✓ | `/checkin`: a desk code, then a pass or two letters of a name; queues offline |
+| Import registrations | – | – | – | Buyers from a ticketing CSV, re-runnable and idempotent (below) |
+| Guarded mail | ✓ | ✓ | ✓ | `send`: dry run, a count to confirm, a send ledger, unsubscribe, quota handling |
+| Teams | | | ✓ | Forming and joining, a team's own page by signed link |
+| Proposals and review | | | ✓ | Versioned proposals; a review points at the version it read |
+| Team repositories | | | ✓ | Created on validation, not on registration |
+| Badge scanning | | | ✓ | `/scan` and `/ops`: meals and other scan kinds, gated on check-in |
+| Judging | | | ✓ | Per-judge normalisation, distinct awards per track |
+| Milestones, mentor notes | | | ✓ | Optional |
+| Proposal coach | | | – | A model reviews a proposal before a human; off by default |
+| Print | | | ✓ | Badges, table cards, role cards, certificates |
+| Feedback | | | ✓ | Signed-link form and a summary that leads with the response rate |
+
+✓ ticked by the preset · – available, off by default · blank: needs teams, so
+hackathon only in this version.
+
+### The command line
+
+`npx community-agent <command>`; `--help` after any of them prints its options.
+
+| Command | |
+|---|---|
+| `init` | Set up a community and its first event. Re-runnable. |
+| `event add` | Add an event to `community.config.js`. |
+| `setup` | Create the tables the config's events need. |
+| `import` | Add buyers from a ticketing CSV. Dry run unless `--commit`. |
+| `send` | Email one segment of an event. Dry run unless `--send --confirm <N>`. |
+| `status` | Per-event figures — registered, checked in, sent — each out of its total. |
+| `mail:test` | Send one test message to one address. |
+| `key:check` | Check this machine's signing key matches the server's. |
+
+`send` is the one that reaches people, so it is built to be run three times:
+
+```bash
+community-agent send --event riverside-conf-27 --template reminder --to registered
+#   312 will get "See you at Riverside Conf 2027" via resend (0 already sent, 2 opted out, of 314 in registered).
+#   One full message, as the first of them would get it: .data/previews/…
+community-agent send --event riverside-conf-27 --template reminder --to registered --test you@example.org
+community-agent send --event riverside-conf-27 --template reminder --to registered --send --confirm 312
+```
+
+The dry run writes one fully rendered message to `.data/previews/` to read.
+`--confirm` must equal the count the dry run would print at that moment, so a
+list that grew between the dry run and the send is refused rather than mailed.
+Segments are `registered`, `checked-in` and `not-checked-in`. A segment is one
+message per address: someone who bought three tickets gets one message, and
+`{{pass_url}}` in it lists all three passes ("Pass 1 of 3: …"); the dry run
+says how many addresses hold more than one.
+
+`send --send` also refuses, naming what to fix, while `site.url` is
+`localhost`/`127.0.0.1` (every link would point at your laptop) or `mail.from`
+is an `@example.org`/`@example.com` placeholder — what `init` writes until you
+change it.
+
+**Sending door passes for a hosted deployment? Run `npm run key:check` first.**
+The passes are signed on this laptop with its `BADGE_SECRET`, and the server
+at the door checks them with its own; if the two differ, every pass is refused
+at the door. A template using `{{pass_url}}` is refused outright when no pass
+can be signed (`BADGE_SECRET` unset or under 16 characters).
+
+`reminder` is the one template shipped ready for `send`
+([`templates/reminder.txt`](templates/reminder.txt)): a subject line and a short
+body using `{{first_name}}`, `{{event_title}}`, `{{pass_url}}` and
+`{{unsubscribe_url}}`. Write your own as `templates/<name>.txt` in your project
+and send it with `--template <name>`; [`templates/README.md`](templates/README.md)
+has the format and the placeholders, and any other `{{…}}` stops the command
+before anything is read or sent. `welcome.txt` and `registration.txt` are used
+by other parts of the app (the hackathon team welcome and the registration
+confirmation), not by `send`.
+
+### Importing from a ticketing tool
+
+For a paid event: sell through your ticketing tool and import the buyers. Give
+the event `registration` off and `import` on, so its page shows no free sign-up
+form (and the form's POST answers 404), and point `registrationUrl` at the
+ticket page so the page links there instead:
+
+```js
+{ slug: 'riverside-conf-27', type: 'conference', /* … */
+  registrationUrl: 'https://tickets.example.org/riverside-conf-27',
+  modules: { registration: false, import: true } }
+```
+
+`import` needs no other feature; check-in works on imported buyers as on site
+sign-ups (it needs `registration` or `import`).
+
+```bash
+community-agent import --event riverside-conf-27 --csv export.csv --map ticket9
+community-agent import --event riverside-conf-27 --csv export.csv --map ticket9 --commit
+```
+
+Mappings are in [`docs/import-mappings/`](docs/import-mappings/README.md).
+**Only `ticket9` has been checked against a real export.** `konfhub`, `luma`,
+`eventbrite` and `razorpay` are marked `"_unverified": true`: they were written
+from memory of each tool's export, so compare your header row and edit the
+mapping before relying on one. A header that does not match shows up in the dry
+run as invalid rows, not as an import.
+
+### Mail providers
+
+`mail.provider` in `community.config.js`. `MAIL_PROVIDER` overrides it for
+every command that sees it, including from `.env`, until you remove it — so
+`init` does not write it, and you should not leave it in `.env` by accident.
+`send` names the provider it will use in the dry run and in the result, and
+`send --send` refuses while the provider is `console`, because console prints
+instead of sending; console prints are never recorded as sent.
+
+| Provider | Needs | |
+|---|---|---|
+| `console` | nothing | The default. Prints instead of sending. Leave it here until you are certain. |
+| `resend` | `RESEND_API_KEY` | Resend's HTTP API. |
+| `usesend` | `USESEND_API_KEY`, optional `USESEND_BASE_URL` | useSend, hosted or self-hosted. |
+| `smtp` | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE` | Any SMTP server. |
+
+A provider whose key is missing is an error, never a quiet fall back to
+`console`: that would look exactly like a successful send. `mail:test` sends
+one message to check the setup end to end.
+
+## Not in this version
+
+Said plainly, so nobody plans an event around something that is not here:
+
+- **Payments.** No checkout, refunds or invoices. Sell through a ticketing tool
+  and import the buyers. A registration carries a `source` and a `status` so a
+  checkout can be added later without reshaping it.
+- **Call for papers.** Use Sessionize or a form.
+- **Gallery, live polls, announcements, partner enquiries.** An event can link
+  its photo album (`album`); the rest are not built.
+- **A hosted service.** Each organiser runs their own copy.
+- **Feedback for meetups and conferences**, and the conference-day features —
+  **talk check-in, talk ratings, speakers, volunteers and crew, certificates,
+  the post-event report** — are planned next and not here yet. Today feedback,
+  printing and certificates belong to the hackathon's teams.
+
+No dates are promised for any of these.
+
+## Running it
 
 ```bash
 npm install
 cp .env.example .env                       # DATABASE_URL, BADGE_SECRET, ADMIN_TOKEN
-cp hackathon.config.example.js hackathon.config.js
-npm run setup                              # creates the tables
+cp community.config.example.js community.config.js
+npm run setup                              # creates the tables your events' features need
 npm run build                              # the web app, into dist/
 npm start
 ```
 
-**`npm run build` is part of the sequence, not an optional extra.** Every screen
-is a route in the web app now, so an unbuilt checkout serves a 501 that says so
-rather than a page. CI runs these commands in this order on a fresh clone, which
-is the only way this stays true.
+That is what `init` does for you, by hand.
 
-**On a serverless host, set `HACKATHON_CONFIG_JSON` instead of copying the
+**On a serverless host, set `COMMUNITY_CONFIG_JSON` instead of copying the
 config file.** A file sitting next to the code is not guaranteed to be deployed
-with it: `hackathon.config.js` is gitignored, and the config is loaded through a
+with it: `community.config.js` is gitignored, and the config is loaded through a
 dynamic import, which the bundler's file tracing cannot see. Both of those are
 invisible until the first deploy 500s on every route, which is exactly how they
 were found.
@@ -79,7 +300,7 @@ shipped once.
 | | |
 |---|---|
 | `/` | the web app |
-| `/register` | registration — two required fields, the rest optional |
+| `/register` | the app's sign-up form, two required fields and the rest optional; the screen is there while an event has teams, and it registers for any event taking registrations (asking which when there are several), as `/api/register` does. Other events take sign-ups on their own page, `/events/<slug>` |
 | `/team?c=…&s=…` | a team's own page: form or join one, write the proposal |
 | `/scan` | the scanner — a volunteer opens this on their phone |
 | `/api/scan/roster` | the roster, cached on the device so search works with no signal |
@@ -104,11 +325,12 @@ venue wifi, and the event it was built for disproved it. That scanner was React,
 it took 1,877 scans across 14 stations, and check-in was the highest-rated thing
 at the event.
 
-### Two minutes on what it is
+### Two minutes on the hackathon half
 
 [**docs/video/buildathon-agent.mp4**](docs/video/buildathon-agent.mp4) — 2:05,
-1080p, captions burned in and no audio, so a voice track can be laid over it
-without re-cutting. `docs/video/script.md` is the narration and
+1080p, captions burned in and no audio. It is the buildathon-agent explainer,
+kept as history: it covers the hackathon screens only and predates meetups and
+conferences. `docs/video/script.md` is the narration and
 `node docs/video/build.mjs` re-cuts the film.
 
 It used to say here that the product shots in it "cannot drift from the
@@ -201,8 +423,9 @@ never been proven at volume. The cheapest way to close that gap is to run this
 alongside your own event — the scanner and the ops screen against a copy of
 your data — rather than trusting a test suite written beside the code it tests.
 
-**The demo is not evidence, and should not be read as any.** It is twenty-six
-invented people on a Postgres compiled to WebAssembly. It shows that the screens
+**The demo is not evidence, and should not be read as any.** It is a few dozen
+invented people across three invented events, on a Postgres compiled to
+WebAssembly. It shows that the screens
 work and that the numbers add up; it says nothing at all about four hundred
 people arriving at once on wifi that is already failing. That distinction is the
 entire content of "designs proven, implementation new", and it stops being true
@@ -384,8 +607,8 @@ two letters searches by name.
 
 ## Check-in at the door
 
-For the events on a `site` block — a talk, a meetup, a workshop — rather than
-the hackathon. Every registration confirmation carries a **pass**: a link,
+For meetups and conferences — a talk, an evening, a day of sessions — and any
+event with `checkin` on. Every registration confirmation carries a **pass**: a link,
 signed for that one registration with `BADGE_SECRET`, to a page with a QR on
 it. At the door a volunteer opens `/checkin` on a phone, types a desk code, and
 either scans the pass or types two letters of a name. Both are first-class,
@@ -403,7 +626,10 @@ hackathon, `/scan` redirects to `/checkin`; with a hackathon configured, `/scan`
 stays the badge scanner.
 
 `npm run setup` creates the two tables it needs, `checkins` and
-`checkin_desks`.
+`checkin_desks`, when some event has check-in on. A feature no event switches
+on gets no tables, its API answers 404 and its screen is left out of the app;
+run `npm run setup` again after switching one on. `GET /api/features` lists
+each event and what it switches on.
 
 A desk code reaches one event's names (and an `organisation`, when a
 registration's payload carries one) and nothing else — not addresses, not phones, not `/api/dashboard`. Codes are made,
@@ -411,7 +637,7 @@ listed and switched off with the admin token. Switched off, never deleted, so a
 check-in can always say which desk recorded it:
 
 ```sh
-# Make a code for one event (its slug from the site config). The response
+# Make a code for one event (its slug from community.config.js). The response
 # carries the code to hand the volunteer, and the desk's id.
 curl -X POST https://your.site/api/checkin/desks \
   -H "Authorization: Bearer $ADMIN_TOKEN" -H 'content-type: application/json' \
@@ -463,11 +689,11 @@ immediately.
 with `readFileSync`, and Vercel's bundler traces imports rather than computed
 paths, so a path assembled at runtime is not something it can see.
 
-**It has been deployed now** — the demo at the top of this page is it, and the
+**It has been deployed** — the buildathon-agent demo linked at the top is it, and the
 first deploy 500'd on every route for exactly the reason in the quick start:
-`hackathon.config.js` is gitignored and never reached the deployment, and
-pointing `HACKATHON_CONFIG` at the committed example did not help either,
-because the dynamic import is invisible to file tracing. `HACKATHON_CONFIG_JSON`
+`community.config.js` is gitignored and never reached the deployment, and
+pointing `COMMUNITY_CONFIG` at the committed example did not help either,
+because the dynamic import is invisible to file tracing. `COMMUNITY_CONFIG_JSON`
 carries the whole config and needs no file to exist.
 
 The trap worth knowing before your own deploy: **anything the running instance
@@ -475,7 +701,7 @@ needs must be in the environment, not merely in the repository.** That has now
 bitten three times on the same project — the config, then `BADGE_SECRET` (unset
 for days, so every signed link was rejected and the demo advertised a feedback
 page that told each visitor their link was invalid), then a config section added
-in the repository while the deployed `HACKATHON_CONFIG_JSON` still predated it,
+in the repository while the deployed `COMMUNITY_CONFIG_JSON` still predated it,
 leaving the new pages silently empty.
 
 ## Three rules the code enforces
@@ -518,10 +744,11 @@ exactly the way a mail run does, quietly and for hours.
 
 Two files, and they answer different questions.
 
-### `hackathon.config.js` — what your event *is*
+### `community.config.js` — what your community and its events *are*
 
-Tracks, rubric and weights, awards, scan kinds, modules, mail, and the pages
-people read. Copy `hackathon.config.example.js` and read it top to bottom: it is
+The site, mail, and every event with its type and `modules`; for a hackathon,
+its tracks, rubric and weights, awards and scan kinds; and the pages people
+read. Copy `community.config.example.js` and read it top to bottom: it is
 annotated, and every field in it exists because changing that thing used to mean
 editing code.
 
@@ -600,7 +827,12 @@ on purpose: a check that needs a credential is a check nobody runs.
   team's own page, event content as configuration ✓
 - **11 — paper and panels** · judging, badges, table cards, role cards,
   certificates ✓
-- **next** · a second event, run on this rather than beside it
+- **12 — community-agent** · meetups and conferences beside hackathons: events
+  in one config, features per event, `init`, `import`, `send`, `status`, local
+  PGlite or Neon, a demo seeded for every event type ✓
+- **next** · the conference day (talk check-in and ratings, speakers, volunteers
+  and crew, certificates, the post-event report) and feedback for every event
+  type
 
 ## Licence
 

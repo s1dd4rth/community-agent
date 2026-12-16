@@ -11,6 +11,23 @@ import { createServer } from 'node:http'
 import { handle } from './lib/http/app.js'
 import { loadConfig } from './lib/config.js'
 import { isBuilt } from './lib/http/spa.js'
+import { demoOn } from './lib/demo-mode.js'
+
+// A demo on a fresh clone has no community.config.js yet; it shows the
+// committed example rather than stopping on "No config". The tour prints an
+// admin token and links signed with BADGE_SECRET, so the demo ALWAYS uses its
+// own (never a real .env's, which it would otherwise publish) and the console
+// mail provider. In-memory, demo only.
+if (demoOn()) {
+  const { applyDemoEnv } = await import('./lib/demo.js')
+  applyDemoEnv()
+  const { demoConfig } = await import('./lib/demo.js')
+  const example = demoConfig()
+  if (example) {
+    process.env.COMMUNITY_CONFIG = example
+    console.log('  demo mode — no community.config.js here, so showing community.config.example.js')
+  }
+}
 
 const config = await loadConfig()
 
@@ -23,12 +40,19 @@ const config = await loadConfig()
 // "DATABASE_URL is not set" if you called any other endpoint before it. Every
 // hand-check happened to visit `/` first, so it looked fine for a week. Adding
 // the phase-1 routes is what surfaced it.
-if (process.env.DEMO_MODE) {
+if (demoOn()) {
   const { startDemo } = await import('./lib/demo.js')
   const { credentials } = await startDemo()
-  console.log('  demo mode — an invented event, resets when this process stops')
-  console.log(`  station   ${credentials.station.token}`)
-  console.log(`  judge     ${credentials.judge.code}`)
+  console.log('  demo mode — invented events, reset when this process stops')
+  if (credentials.station) console.log(`  station   ${credentials.station.token}`)
+  if (credentials.judge) console.log(`  judge     ${credentials.judge.code}`)
+}
+
+// DATABASE_URL=pglite:<path> needs opening once, before the first request. A no-op
+// for Neon and in demo mode, which has already installed its own database.
+if (process.env.DATABASE_URL) {
+  const { openDb } = await import('./lib/db.js')
+  await openDb()
 }
 
 const port = Number(process.env.PORT) || 3000
@@ -48,7 +72,8 @@ createServer(async (req, res) => {
   res.writeHead(response.status, Object.fromEntries(response.headers))
   res.end(Buffer.from(await response.arrayBuffer()))
 }).listen(port, () => {
-  console.log(`${config.event.name}`)
+  const n = config.events?.length ?? 0
+  console.log(`${config.site.name} — ${n} event${n === 1 ? '' : 's'}`)
   // Only print the scanner if it can actually be served. It is a build artefact
   // now, and a start-up banner offering a URL that answers 501 is the same
   // class of thing as a send that reports success it did not achieve.

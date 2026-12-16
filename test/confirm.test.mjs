@@ -7,7 +7,7 @@ import { ensureSchema } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { where, split, confirmRegistration } from '../lib/confirm.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 
@@ -22,7 +22,7 @@ const { handle } = await import('../lib/http/app.js')
 _setResolverForTests({ resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] })
 const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
 
-const SLUG = 'making-things-people-keep'
+const SLUG = 'riverside-conf-27'
 const ORIGIN = 'https://example.org'
 const SITE = { name: 'Riverside Makers', url: ORIGIN }
 
@@ -77,15 +77,37 @@ test('a confirmation reports only what the provider confirmed', async () => {
   assert.ok(out.id, 'sent is true only when there is an id to show for it')
 })
 
-test('nobody is confirmed twice, however often it is called', async () => {
+// A real provider, answered by a stub. The console provider is never written
+// to the ledger (it reaches nobody), so the "never twice" guarantee is tested
+// against a provider that does.
+async function withResend(fn) {
+  const before = { p: process.env.MAIL_PROVIDER, k: process.env.RESEND_API_KEY, f: globalThis.fetch }
+  process.env.MAIL_PROVIDER = 'resend'
+  process.env.RESEND_API_KEY = 're_test'
+  let n = 0
+  globalThis.fetch = async () => {
+    const json = { id: `em_${++n}` }
+    return { status: 200, ok: true, headers: { get: () => null }, json: async () => json, text: async () => JSON.stringify(json) }
+  }
+  try { return await fn() } finally {
+    process.env.MAIL_PROVIDER = before.p
+    if (before.k === undefined) delete process.env.RESEND_API_KEY
+    else process.env.RESEND_API_KEY = before.k
+    globalThis.fetch = before.f
+  }
+}
+
+test('nobody is confirmed twice, however often it is called', () => withResend(async () => {
   // The ledger's unique index is what makes this true rather than hoped for:
   // a retry after a timeout must not mail somebody a second time.
+  const first = await confirmRegistration({ name: 'Rhea', email: 'rhea@example.org', event: EVENT, site: SITE })
+  assert.equal(first.sent, true)
   const again = await confirmRegistration({ name: 'Rhea', email: 'RHEA@example.org', event: EVENT, site: SITE })
   assert.equal(again.sent, false)
   assert.equal(again.skipped, true)
   const [{ n }] = await rows("select count(*)::int as n from mail_sends where kind='registration-confirmation'")
   assert.equal(n, 1, 'one ledger row — matched case-insensitively')
-})
+}))
 
 test('registering for a different event confirms again', async () => {
   const other = { ...EVENT, slug: 'what-testing-is-for', title: 'What testing is actually for' }
@@ -124,11 +146,11 @@ test('the page never promises an inbox it cannot vouch for', async () => {
   assert.doesNotMatch(page, /we have (sent|emailed)/i)
 })
 
-test('a real submission records the row and the send together', async () => {
+test('a real submission records the row and the send together', () => withResend(async () => {
   const r = await submit({ name: 'Nila', email: 'nila@example.org' }, '6.6.6.6')
   assert.match(r.headers.get('location'), /r=ok/)
   const [reg] = await rows("select event_slug from registrations where email='nila@example.org'")
   assert.equal(reg.event_slug, SLUG)
   const [sent] = await rows(`select provider_id from mail_sends where recipient_key='${SLUG}:nila@example.org'`)
   assert.ok(sent.provider_id, 'a provider id, not an assumption')
-})
+}))

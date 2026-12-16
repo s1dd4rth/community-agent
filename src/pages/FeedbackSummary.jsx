@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { forEvent, withEvent } from '../lib/events.jsx'
 import { useTokenField } from '../lib/useTokenField.js'
 
 // Reading the feedback.
@@ -64,7 +65,7 @@ const meanColour = (mean, few) => {
   return C.ok
 }
 
-export default function FeedbackSummary() {
+function FeedbackSummary({ event }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) || '')
   const tok = useTokenField()
   const [authError, setAuthError] = useState(null)
@@ -73,7 +74,8 @@ export default function FeedbackSummary() {
 
   const load = useCallback(async (tk) => {
     try {
-      const r = await fetch('/api/feedback/summary', { headers: { Authorization: `Bearer ${tk}` } })
+      // Feedback is per event: pass on the one this page is for.
+      const r = await fetch(withEvent('/api/feedback/summary', event), { headers: { Authorization: `Bearer ${tk}` } })
       if (r.status === 401) {
         sessionStorage.removeItem(KEY)
         setToken('')
@@ -86,7 +88,7 @@ export default function FeedbackSummary() {
     } catch {
       setAuthError('Could not load. Check the connection and try again.')
     }
-  }, [])
+  }, [event])
 
   useEffect(() => { if (token) load(token) }, [token, load])
 
@@ -166,6 +168,13 @@ export default function FeedbackSummary() {
             <p style={note}>
               {d.responses} of {d.population} people who were asked. The denominator is the send
               ledger — invitations that actually went out, not everyone who attended.
+            </p>
+          )}
+          {/* Invitations that went to somebody who is no participant of any
+              event: counted in nobody's rate, and said so rather than hidden. */}
+          {d.unattributed > 0 && (
+            <p style={note}>
+              {d.populationNote || `${d.unattributed} invitations could not be placed in any event's count.`}
             </p>
           )}
           {few && (
@@ -278,3 +287,6 @@ export default function FeedbackSummary() {
     </div>
   )
 }
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(FeedbackSummary, 'feedback', 'Feedback', 'dark')

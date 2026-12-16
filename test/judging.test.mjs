@@ -87,7 +87,7 @@ test('a withdrawn team cannot be scored', async () => {
     if (q.includes('from teams')) return Promise.resolve([{ id: 1, code: 'T', name: 'Gone', archived_at: '2026-08-08' }])
     return Promise.resolve([])
   })
-  const r = await submitScore({ id: 1 }, { teamCode: 'T', round: 'expo', values: all(3) })
+  const r = await submitScore({ id: 1 }, { teamCode: 'T', round: 'expo', values: all(3), eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, false)
   assert.equal(r.error, 'team_withdrawn')
   _resetForTests()
@@ -103,7 +103,7 @@ test('a judge added without an email is warned about, not silently unreachable',
   console.warn = (m) => warnings.push(m)
   _setDbForTests(() => Promise.resolve([{ id: 1, token: 'X', name: 'A', email: null, panel: null }]))
   const { addJudge } = await import('../lib/judging.js')
-  await addJudge('Nameless')
+  await addJudge('Nameless', { eventSlug: 'build-for-good-27' })
   console.warn = keep
   _resetForTests()
   assert.match(warnings[0], /will not be able to reach them after the event/)

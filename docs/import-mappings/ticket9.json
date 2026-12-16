@@ -1,0 +1,4 @@
+{
+  "source": "ticket9",
+  "columns": { "email": "Email", "name": "Name", "ticketId": "Receipt" }
+}

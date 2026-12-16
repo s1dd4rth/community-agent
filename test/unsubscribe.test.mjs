@@ -12,7 +12,7 @@ import { unsubscribeUrl, verifyUnsubscribe, unsubscribeHeaders, canSign } from '
 import { optedOut } from '../lib/optouts.js'
 
 process.env.BADGE_SECRET = 'a-test-signing-key-long-enough-to-pass'
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 
@@ -167,7 +167,7 @@ test('the confirmation names the community from config, not from source', async 
   // reading somebody else's name on their own unsubscribe confirmation.
   const r = await handle(new Request(SITE + '/unsubscribe' + params(link()), { method: 'POST' }))
   const body = await r.text()
-  const { default: cfg } = await import('../hackathon.config.example.js')
+  const { default: cfg } = await import('../community.config.example.js')
   assert.match(body, new RegExp(cfg.site.name), 'it should name whatever community this is')
   assert.match(body, /announcements from/)
 })

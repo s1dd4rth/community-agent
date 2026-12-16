@@ -1,6 +1,9 @@
 node_modules/
+.data/
 .env
-hackathon.config.js
+community.config.js
 docs/video/.build/
 .vercel
 dist/
+.superpowers/
+community.config.js.bak
