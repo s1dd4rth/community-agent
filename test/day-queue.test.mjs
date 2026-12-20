@@ -1,0 +1,55 @@
+// The day app's offline queue and merge, run under node with a stub localStorage.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+
+const store = new Map()
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)) },
+  removeItem: (k) => { store.delete(k) },
+}
+const q = await import('../src/lib/dayQueue.js')
+
+beforeEach(() => { store.clear(); q.setEvent('conf-27') })
+
+test('queued scans survive a reload, keyed by event, and an id is queued once', () => {
+  q.enqueue({ id: 'scan-0001', code: 'CA1.conf-27.main.in.abc', at: 10 })
+  q.enqueue({ id: 'scan-0001', code: 'CA1.conf-27.main.in.abc', at: 10 })
+  assert.deepEqual([...store.keys()], ['ca_day_conf-27_scans'])
+  assert.equal(q.pending().scans.length, 1)
+  q.setEvent('other')
+  assert.equal(q.pendingCount(), 0)
+})
+
+test('acknowledge drops only what the server named', () => {
+  for (const id of ['scan-0001', 'scan-0002', 'scan-0003']) q.enqueue({ id, code: 'CA1.conf-27.main.in.abc', at: 1 })
+  q.acknowledge({ scans: ['scan-0001', 'scan-0003'], ratings: [], missed: [] })
+  assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0002'])
+  q.acknowledge(undefined)
+  assert.equal(q.pendingCount(), 1)
+})
+
+test('merge keeps local scans the server has not seen and adds server scans the phone lost', () => {
+  const local = [
+    { id: 'scan-local1', code: 'CA1.conf-27.lab.out.abc', at: 300 },
+    { id: 'scan-shared', code: 'CA1.conf-27.main.in.abc', at: 100 },
+  ]
+  const server = [
+    { id: 'scan-lost01', hall_key: 'main', session_key: 'a', action: 'in', at: 50, note: 'ok' },
+    { id: 'scan-shared', hall_key: 'main', session_key: 'a', action: 'in', at: 100, note: 'ok' },
+  ]
+  const merged = q.merge(local, server)
+  assert.deepEqual(merged.map((s) => s.id), ['scan-lost01', 'scan-shared', 'scan-local1'])
+  assert.deepEqual(merged.map((s) => s.pending), [false, false, true])
+  assert.equal(merged[1].session_key, 'a', 'the server version of a shared scan wins')
+  assert.deepEqual([merged[2].hall_key, merged[2].action], ['lab', 'out'])
+  assert.deepEqual(q.merge([], []), [])
+})
+
+test('a scan id fits what the server accepts, with and without crypto.randomUUID', () => {
+  const ok = /^[\w-]{8,64}$/
+  assert.match(q.newScanId(), ok)
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
+  Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true })
+  try { assert.match(q.newScanId(), ok) } finally { Object.defineProperty(globalThis, 'crypto', real) }
+})

@@ -18,6 +18,7 @@ const Register = lazy(() => import('./pages/Register.jsx'))
 const Content = lazy(() => import('./pages/Content.jsx'))
 const Judge = lazy(() => import('./pages/Judge.jsx'))
 const Print = lazy(() => import('./pages/Print.jsx'))
+const Day = lazy(() => import('./pages/Day.jsx'))
 
 // Each screen, by the path lib/screens.js gates it under.
 const SCREEN_PAGES = {
@@ -30,6 +31,7 @@ const SCREEN_PAGES = {
   '/team': Team,
   '/feedback': Feedback,
   '/feedback/summary': FeedbackSummary,
+  '/day': Day,
 }
 
 const loading = <div style={{ padding: 40, textAlign: 'center', color: '#5f6368' }}>Loading…</div>

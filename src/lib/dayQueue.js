@@ -1,0 +1,101 @@
+// The day app's offline queue: scans a phone has made and the server has not yet
+// acknowledged, and the merge that puts them together with the server's history.
+//
+// Plain JS on purpose (no JSX, nothing browser-only at the top level) so the
+// node test can load it with a stub `localStorage`.
+//
+// Every key is prefixed `ca_day_<event>_`, so two events on one phone (or one
+// event after a reset) never share a queue. Call setEvent(slug) once, when the
+// pass has been read; the functions below act on that event.
+//
+// A scan is queued locally first and only leaves the queue when the server's
+// `stored.scans` names its id: a reply that is cut short or does not mention a
+// scan leaves it queued, and the server is idempotent on the id, so sending
+// again is always safe.
+
+let event = ''
+export const setEvent = (slug) => { event = String(slug || '') }
+const key = (name) => `ca_day_${event}_${name}`
+
+const read = (name, fallback) => {
+  try {
+    const raw = globalThis.localStorage.getItem(key(name))
+    return raw ? JSON.parse(raw) : fallback
+  } catch {
+    return fallback
+  }
+}
+const write = (name, value) => {
+  try {
+    globalThis.localStorage.setItem(key(name), JSON.stringify(value))
+  } catch {
+    /* storage full or blocked: the in-memory copy still works this session */
+  }
+}
+
+/** A scan id the server accepts (/^[\w-]{8,64}$/): a UUID, or random hex where there is none. */
+export function newScanId() {
+  const c = globalThis.crypto
+  if (c?.randomUUID) return c.randomUUID()
+  const bytes = new Uint8Array(16)
+  if (c?.getRandomValues) c.getRandomValues(bytes)
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Queues `{ id, code, at }` (`at` in ms). A second item with the same id is ignored. */
+export function enqueue(item) {
+  const q = read('scans', [])
+  if (!q.some((s) => s.id === item.id)) q.push({ id: item.id, code: item.code, at: item.at })
+  write('scans', q)
+  return q
+}
+
+/** What is waiting to be sent, in the shape the sync body takes. */
+export function pending() {
+  return { scans: read('scans', []), ratings: read('ratings', []), missed: read('missed', []) }
+}
+
+/** The number waiting, for "N waiting to send". */
+export const pendingCount = () => {
+  const p = pending()
+  return p.scans.length + p.ratings.length + p.missed.length
+}
+
+/** Drops what the server acknowledged (`stored` from the sync reply). Anything not named stays queued. */
+export function acknowledge(stored) {
+  const done = (list) => new Set(list || [])
+  const scans = done(stored?.scans)
+  const ratings = done(stored?.ratings)
+  const missed = done(stored?.missed)
+  write('scans', read('scans', []).filter((s) => !scans.has(s.id)))
+  write('ratings', read('ratings', []).filter((r) => !ratings.has(r.session_key)))
+  write('missed', read('missed', []).filter((m) => !missed.has(m.id)))
+}
+
+/** The last full list the server gave, so the history shows offline. */
+export const saveServerScans = (scans) => write('server', scans)
+export const loadServerScans = () => read('server', [])
+
+/**
+ * The hall and action a queued scan will be recorded as, read off its code
+ * (CA1.<event>.<hall>.<in|out>.<sig>). The signature is not checked here: the
+ * server does that, and says so if the code is not real.
+ */
+export function readCode(code) {
+  const parts = String(code || '').split('.')
+  return parts.length === 5 && parts[0] === 'CA1' ? { hall_key: parts[2], action: parts[3] } : { hall_key: null, action: null }
+}
+
+/**
+ * Local and server scans as one list: a union by id, oldest first. Where both
+ * have a scan the server's wins (it knows the session and the note); a scan
+ * only the phone has is marked `pending`; a scan only the server has (a phone
+ * whose storage was cleared) is simply added.
+ */
+export function merge(local, server) {
+  const byId = new Map()
+  for (const s of local || []) byId.set(s.id, { ...readCode(s.code), ...s, pending: true })
+  for (const s of server || []) byId.set(s.id, { ...s, pending: false })
+  return [...byId.values()].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+}
