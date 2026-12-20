@@ -6,7 +6,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-const { startDemo } = await import('../lib/demo.js')
+process.env.DEMO_MODE = '1' // the tour page is registered only in demo mode
+const { startDemo, applyDemoEnv } = await import('../lib/demo.js')
+applyDemoEnv()
+const { handle } = await import('../lib/http/app.js')
 const { loadConfig } = await import('../lib/config.js')
 const { listEvents } = await import('../lib/events.js')
 
@@ -37,6 +40,8 @@ test('demo names and addresses are invented', async () => {
     ...(await sql`select email from registrations`),
     ...(await sql`select email from participants`),
     ...(await sql`select email from judges where email is not null`),
+    ...(await sql`select email from speakers where email is not null`),
+    ...(await sql`select email from volunteers`),
   ].map((r) => r.email)
   assert.ok(emails.length > 0)
   const real = emails.filter((e) => !/@example\.org$/.test(e))
@@ -64,4 +69,68 @@ test('DEMO_MODE is on only for 1 or true', async () => {
   const { demoOn } = await import('../lib/demo-mode.js')
   for (const v of ['1', 'true', 'TRUE', 'True']) assert.equal(demoOn({ DEMO_MODE: v }), true, v)
   for (const v of [undefined, '', '0', 'false', 'FALSE', 'no', 'off']) assert.equal(demoOn({ DEMO_MODE: v }), false, String(v))
+})
+
+// ── the conference day ──────────────────────────────────────────────────────
+
+const conference = async () => {
+  const { sql, credentials } = await boot
+  return { sql, c: credentials.conference, slug: credentials.conference.event }
+}
+
+test('the demo seeds a conference whose day app returns sessions and scans', async () => {
+  const { sql, c, slug } = await conference()
+  const n = async (q) => (await q)[0].n
+  assert.ok(await n(sql`select count(*)::int as n from sessions where event_slug = ${slug}`) >= 5, 'agenda from config')
+  assert.ok(await n(sql`select count(*)::int as n from speakers where event_slug = ${slug}`) >= 3, 'speakers from config')
+  assert.equal(await n(sql`select count(*)::int as n from registrations where event_slug = ${slug}`), 40)
+  const scans = await n(sql`select count(*)::int as n from talk_scans where event_slug = ${slug}`)
+  assert.ok(scans >= 250 && scans <= 350, `about 300 talk scans, got ${scans}`)
+  assert.ok(await n(sql`select count(*)::int as n from talk_scans where event_slug = ${slug} and note = 'early'`) > 0, 'some early scans')
+  const open = await n(sql`
+    select count(*)::int as n from talk_scans i where i.event_slug = ${slug} and i.action = 'in'
+    and not exists (select 1 from talk_scans o where o.event_slug = i.event_slug and o.registration_id = i.registration_id
+                    and o.session_key = i.session_key and o.action = 'out')`)
+  assert.ok(open > 0, 'some check-ins with no check-out')
+  assert.equal(await n(sql`select count(*)::int as n from talk_scans where event_slug = ${slug} and via <> 'pass'`), 0, 'made through the pass path')
+  assert.equal(await n(sql`select count(*)::int as n from talk_ratings where event_slug = ${slug}`), 60)
+  assert.equal(await n(sql`select count(*)::int as n from missed_scans where event_slug = ${slug}`), 3)
+  assert.equal(await n(sql`select count(*)::int as n from volunteers where event_slug = ${slug}`), 2)
+  const roles = (await sql`select role from crew_links where event_slug = ${slug} and revoked_at is null`).map((r) => r.role)
+  assert.ok(roles.includes('hall') && roles.includes('control'))
+
+  // npm run demo, then GET /api/day with the demo pass.
+  const res = await handle(new Request('http://x.test/api/day', { headers: { authorization: `Bearer ${c.pass.token}` } }))
+  assert.equal(res.status, 200)
+  const day = await res.json()
+  assert.ok(day.sessions.length >= 5)
+  assert.ok(day.scans.length > 0, 'the demo attendee has scans')
+  assert.ok(day.ratings.length > 0)
+})
+
+test("the demo's ratings summary has denominators", async () => {
+  const { slug } = await conference()
+  const { summary } = await import('../lib/ratings.js')
+  const rows = await summary(slug)
+  assert.ok(rows.length >= 4)
+  const rated = rows.filter((r) => r.ratings > 0)
+  assert.ok(rated.length >= 3)
+  for (const r of rated) assert.ok(r.checked_in >= r.ratings, `${r.session_key}: ${r.ratings} ratings of ${r.checked_in} checked in`)
+})
+
+test('the demo home links the pass, day app, both crew links and the hall poster codes', async () => {
+  const { c } = await conference()
+  const res = await handle(new Request('http://x.test/demo'))
+  const page = await res.text()
+  const { hallCode } = await import('../lib/talks.js')
+  for (const href of [c.pass.url, c.day, c.hallCrew, c.controlCrew]) {
+    assert.ok(page.includes(`href="${href.replace(/&/g, '&amp;')}"`), `links ${href}`)
+  }
+  assert.ok(c.posters.length >= 2)
+  for (const p of c.posters) {
+    for (const a of ['in', 'out']) {
+      assert.equal(p[a], `/day?h=${encodeURIComponent(hallCode(c.event, p.hall, a))}`)
+      assert.ok(page.includes(`href="${p[a]}"`), `links the ${a} poster for ${p.hall}`)
+    }
+  }
 })

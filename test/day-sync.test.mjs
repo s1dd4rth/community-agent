@@ -8,6 +8,7 @@ import { ensureForConfig } from '../lib/schema.js'
 import { upsertAgenda } from '../lib/agenda.js'
 import { hallCode } from '../lib/talks.js'
 import { passSig } from '../lib/checkin.js'
+import { buildId } from '../lib/build-id.js'
 
 const EVENT = 'example-conf-27'
 const MEETUP = 'example-meetup-27'
@@ -69,7 +70,7 @@ test('sync twice with the same 40 scans stores 40', async () => {
   assert.deepEqual(second.stored.scans, batch.map((s) => s.id))
   assert.equal(second.scans.length, 40)
   assert.equal((await pg.query('select count(*)::int as n from talk_scans')).rows[0].n, 40)
-  assert.equal(second.build, process.env.BUILD_ID || null)
+  assert.equal(second.build, buildId(), 'the sync reports the same build id as the x-build header')
 })
 
 test('a phone with empty storage gets its history back', async () => {
