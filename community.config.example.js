@@ -146,6 +146,13 @@ export default {
           { key: 'main', name: 'Main Hall', place: 'Ground floor' },
           { key: 'studio', name: 'Studio', place: 'First floor' },
         ],
+        // The people, by key; a session's `speakers` names them. email,
+        // tagline, bio and photo_url are optional.
+        speakers: [
+          { key: 'c-speaker', name: 'C Speaker', tagline: 'Maintainer', email: 'c.speaker@example.org' },
+          { key: 'd-speaker', name: 'D Speaker', tagline: 'Platform engineer' },
+          { key: 'e-speaker', name: 'E Speaker', bio: 'Has rewritten it three times.' },
+        ],
         sessions: [
           { hall: 'main', start: '09:30', end: '10:00', title: 'Welcome', kind: 'keynote', countable: false },
           { hall: 'main', start: '10:00', end: '10:45', title: 'Software people keep', speakers: ['c-speaker'] },

@@ -9,7 +9,10 @@ import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
 import { ensureForConfig } from '../lib/schema.js'
-import { listSpeakers } from '../lib/speakers.js'
+import { listSpeakers, linkSpeakers } from '../lib/speakers.js'
+import { listEvents } from '../lib/events.js'
+import { syncAgendas } from '../lib/agenda.js'
+import { parseSessionize, applyAgenda } from '../lib/agenda-import.js'
 import { main } from '../lib/cli/index.js'
 
 const fixture = (name) => fileURLToPath(new URL(`./fixtures/agenda/${name}`, import.meta.url))
@@ -20,7 +23,7 @@ const CONFIG = {
   events: [
     { slug: 'example-conf-27', type: 'conference', title: 'Example Conf', start: '2027-03-14' },
     { slug: 'small-meetup', type: 'meetup', title: 'Small Meetup', start: '2027-03-20', modules: { agenda: true },
-      agenda: { halls: [{ key: 'room', name: 'The Room' }], sessions: [{ hall: 'room', start: '18:00', end: '18:30', title: 'Lightning', speakers: ['asha'] }] } },
+      agenda: { halls: [{ key: 'room', name: 'The Room' }], speakers: [{ key: 'asha', name: 'Asha Rao' }], sessions: [{ hall: 'room', start: '18:00', end: '18:30', title: 'Lightning', speakers: ['asha'] }] } },
   ],
 }
 
@@ -167,19 +170,115 @@ test('with speakers off, nothing about speakers is stored and the output says so
   assert.equal(await count('session_speakers'), 0)
 })
 
-test('config import stores speaker links when speakers is on, and is a dry run by default', async () => {
-  const withSpeakers = { ...CONFIG, events: [{ ...CONFIG.events[0], agenda: {
-    halls: [{ key: 'main', name: 'Main Hall' }],
-    sessions: [{ hall: 'main', start: '10:00', end: '10:45', title: 'Talk', speakers: ['asha', 'ben'] }],
-  } }] }
-  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(withSpeakers)
+const WITH_SPEAKERS = () => ({ ...CONFIG, events: [{ ...CONFIG.events[0], agenda: {
+  halls: [{ key: 'main', name: 'Main Hall' }],
+  speakers: [{ key: 'asha', name: 'Asha Rao', email: 'asha@example.org', tagline: 'Maintainer' }, { key: 'ben', name: 'Ben Cole' }],
+  sessions: [{ hall: 'main', start: '10:00', end: '10:45', title: 'Talk', speakers: ['asha', 'ben'] }],
+} }] })
+
+test('config import stores its speakers and links, and is a dry run by default', async () => {
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(WITH_SPEAKERS())
   const dry = await importCmd('config')
   assert.match(dry.text, /would add 1 sessions/)
+  assert.match(dry.text, /would add 2 speakers/)
   assert.equal(await count('sessions'), 0)
   const r = await importCmd('config', null, '--commit')
   assert.equal(r.code, 0, r.errors)
   assert.equal(await count('session_speakers'), 2)
-  assert.equal(await count('sessions'), 1)
+  const asha = (await pg.query(`select email, source, status from speakers where key = 'asha'`)).rows[0]
+  assert.deepEqual(asha, { email: 'asha@example.org', source: 'config', status: 'confirmed' })
+})
+
+test('running setup twice leaves config speakers confirmed', async () => {
+  const config = WITH_SPEAKERS()
+  const events = listEvents(config)
+  await syncAgendas(events)
+  await syncAgendas(events)
+  assert.deepEqual((await pg.query(`select status from speakers order by key`)).rows.map((x) => x.status), ['confirmed', 'confirmed'])
+  assert.equal(await count('session_speakers'), 2)
+  // Dropping one from the config withdraws it; the other stays.
+  config.events[0].agenda.speakers = [config.events[0].agenda.speakers[0]]
+  config.events[0].agenda.sessions[0].speakers = ['asha']
+  await syncAgendas(listEvents(config))
+  assert.deepEqual((await pg.query(`select key, status from speakers order by key`)).rows,
+    [{ key: 'asha', status: 'confirmed' }, { key: 'ben', status: 'withdrawn' }])
+  assert.deepEqual((await listSpeakers('example-conf-27')).map((x) => x.key), ['asha'])
+})
+
+test('linkSpeakers removes a co-presenter who was dropped, and listSpeakers ignores withdrawn sessions', async () => {
+  await importCmd('sessionize', sz, '--commit')
+  await linkSpeakers('example-conf-27', 'sz-105', ['sz-aaaa1111-0000-4000-8000-000000000002'])
+  assert.deepEqual((await pg.query(`select speaker_key from session_speakers where session_key = 'sz-105'`)).rows.map((x) => x.speaker_key),
+    ['sz-aaaa1111-0000-4000-8000-000000000002'])
+  await linkSpeakers('example-conf-27', 'sz-105', ['sz-aaaa1111-0000-4000-8000-000000000002', 'sz-aaaa1111-0000-4000-8000-000000000003'])
+  const fewer = JSON.parse(readFileSync(sz, 'utf8'))
+  fewer.sessions = fewer.sessions.filter((x) => x.id !== 106)
+  writeFileSync(join(dir, 'fewer.json'), JSON.stringify(fewer))
+  await importCmd('sessionize', join(dir, 'fewer.json'), '--commit')
+  const lena = (await listSpeakers('example-conf-27')).find((x) => x.name === 'Lena Park')
+  // Lena is still on the confirmed panel; her workshop was withdrawn, so it is not listed.
+  assert.deepEqual(lena.sessions, ['sz-105'])
+})
+
+test('a speaker dropped from a re-import is withdrawn, and a changed field counts as updated', async () => {
+  await importCmd('sessionize', sz, '--commit')
+  const next = JSON.parse(readFileSync(sz, 'utf8'))
+  next.speakers = next.speakers.filter((x) => !x.id.endsWith('3'))
+  next.speakers[0].tagLine = 'Staff engineer'
+  next.sessions = next.sessions.map((x) => ({ ...x, speakers: x.speakers.filter((id) => !id.endsWith('3')) }))
+  writeFileSync(join(dir, 'next.json'), JSON.stringify(next))
+  const r = await importCmd('sessionize', join(dir, 'next.json'), '--commit')
+  assert.match(r.text, /speakers: added 0 speakers, updated 1, 1 unchanged, withdrew 1 \(sz-aaaa1111-0000-4000-8000-000000000003\)/)
+  assert.equal((await pg.query(`select status from speakers where name = 'Lena Park'`)).rows[0].status, 'withdrawn')
+  assert.equal((await listSpeakers('example-conf-27')).length, 2)
+})
+
+test('a Sessionize speaker with no name is skipped with a warning, and nothing is half written', async () => {
+  const odd = JSON.parse(readFileSync(sz, 'utf8'))
+  odd.speakers[2] = { id: odd.speakers[2].id, firstName: '', lastName: '', fullName: '' }
+  writeFileSync(join(dir, 'odd.json'), JSON.stringify(odd))
+  const r = await importCmd('sessionize', join(dir, 'odd.json'), '--commit')
+  assert.equal(r.code, 0, r.errors)
+  assert.match(r.text, /warning: speaker aaaa1111-0000-4000-8000-000000000003 has no name/)
+  assert.equal(await count('speakers'), 2)
+  assert.equal(await count('session_speakers'), 4)
+  // Malformed rows handed straight to the writer fail before any write.
+  await pg.exec('delete from session_speakers; delete from speakers; delete from sessions; delete from halls')
+  const parsed = parseSessionize(readFileSync(sz, 'utf8'), { timezone: 'Asia/Kolkata' })
+  parsed.speakers[0].name = ''
+  await assert.rejects(applyAgenda('example-conf-27', parsed, { source: 'sessionize', speakers: true }), /The agenda was not written/)
+  assert.equal(await count('halls'), 0)
+  assert.equal(await count('sessions'), 0)
+})
+
+test('the CSV dry run lists the rows it would write and the ones it would skip', async () => {
+  const r = await importCmd('csv', fixture('agenda.csv'))
+  assert.equal(r.code, 0, r.errors)
+  assert.match(r.text, /Dry run for example-conf-27: 6 rows read from csv\. Nothing was written\./)
+  assert.match(r.text, /halls: would add 2 halls, update 0, 0 unchanged/)
+  assert.match(r.text, /sessions: would add 5 sessions, update 0, 0 unchanged, would withdraw 0/)
+  assert.match(r.text, /speakers: would add 5 speakers/)
+  assert.match(r.text, /speaker links: 6 linked across 5 sessions/)
+  assert.match(r.text, /row 5: end 11:00 is not after start 12:00/)
+  assert.match(r.text, /Row numbers count data rows from 1/)
+  assert.match(r.text, /Run again with --commit/)
+  assert.equal(await count('sessions'), 0)
+})
+
+test('an impossible date is invalid', async () => {
+  writeFileSync(join(dir, 'd.csv'), 'hall,date,start,end,title\nHall A,2027-02-30,09:00,09:30,Ghost\n')
+  const r = await importCmd('csv', join(dir, 'd.csv'))
+  assert.match(r.text, /row 1: date "2027-02-30" is not like 2027-04-17/)
+})
+
+test('without the tables the command says to run setup', async () => {
+  await pg.exec('alter table halls rename to halls_x')
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(WITH_SPEAKERS())
+  try {
+    const r = await importCmd('config', null)
+    assert.equal(r.code, 1)
+    assert.match(r.errors, /no halls table yet\. Run `npm run setup` first/)
+  } finally { await pg.exec('alter table halls_x rename to halls') }
 })
 
 test('bad flags and a missing file are one readable line', async () => {

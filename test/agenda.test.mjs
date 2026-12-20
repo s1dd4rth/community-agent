@@ -73,6 +73,17 @@ test('config validation names the bad field', () => {
   assert.doesNotThrow(() => validate(cfg([meetup, conf()])))
 })
 
+test('config speakers are validated: unique keys, a real email, and sessions name only listed speakers', () => {
+  const sessions = [{ hall: 'main', start: '10:00', end: '10:45', title: 'Talk', speakers: ['x'] }]
+  assert.throws(() => validate(cfg([meetup, conf({ halls: HALLS, sessions })])),
+    /events\[1\]\.agenda\.sessions\[0\]\.speakers\[0\]: no speaker "x"/)
+  const people = [{ key: 'x', name: 'X Person' }, { key: 'x', name: 'Again' }]
+  assert.throws(() => validate(cfg([conf({ halls: HALLS, speakers: people, sessions: [] })])), /agenda\.speakers\[1\]\.key: expected a key no other speaker has/)
+  const mistyped = [{ key: 'x', name: 'X Person', email: 'x@gmail.con' }]
+  assert.throws(() => validate(cfg([conf({ halls: HALLS, speakers: mistyped, sessions: [] })])), /speakers\[0\]\.email: "x@gmail\.con" looks mistyped/)
+  assert.doesNotThrow(() => validate(cfg([conf({ halls: HALLS, speakers: [{ key: 'x', name: 'X Person', email: 'x@example.org' }], sessions })])))
+})
+
 test('a plain list of { at, title } is still the event page running order', () => {
   const running = [{ at: '09:30', title: 'Doors' }]
   assert.doesNotThrow(() => validate(cfg([{ ...conf(), agenda: running }])))
