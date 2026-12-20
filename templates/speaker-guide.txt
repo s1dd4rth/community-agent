@@ -1,0 +1,26 @@
+subject: Your guide for speaking at {{event_title}}
+
+Hi {{first_name}},
+
+{{event_title}} is close. Here is what you need on the day.
+
+Your session:
+{{session_title}}
+
+When:
+{{session_time}}
+
+Where:
+{{hall_name}}
+
+Before you speak:
+  Arrive at your hall 20 minutes before your slot, and say hello to the hall manager.
+  Bring your slides on a USB stick as well as on your laptop, and a charger.
+  Plan to finish a few minutes early; the next session starts on time.
+
+The hall manager keeps the clock and starts and ends each talk, so you can
+watch your own time instead.
+
+Questions on the day: reply to this email.
+
+To stop hearing from us: {{unsubscribe_url}}

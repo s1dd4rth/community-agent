@@ -30,6 +30,8 @@ copy it into your project's `templates/` to change the wording. `--to` is one of
 | `registered`     | everyone registered for the event                     |
 | `checked-in`     | everyone checked in at the door (check-in must be on) |
 | `not-checked-in` | everyone registered and not checked in (likewise)     |
+| `speakers`       | confirmed speakers with an email, on a confirmed session (speakers must be on) |
+| `volunteers`     | confirmed volunteers (crew must be on; add them with `people import`) |
 
 Each address gets one message, however many times it registered.
 
@@ -58,6 +60,14 @@ unsubscribed are counted and never written to.
 | `{{event_title}}`     | the event's title from `community.config.js`                                              |
 | `{{pass_url}}`        | the person's own signed door pass; needs check-in on for the event                       |
 | `{{unsubscribe_url}}` | the person's own signed unsubscribe link                                                  |
+| `{{session_title}}`, `{{session_time}}`, `{{hall_name}}` | speakers only: the speaker's session, its slot ("Saturday 14 March, 09:30–10:00", event timezone) and hall; two sessions give two lines, in start order |
+| `{{crew_url}}`        | volunteers only: their own crew link, empty if they have no hall                          |
+
+A segment that cannot fill a placeholder refuses the template in the dry run,
+naming it: registrations cannot fill the session ones or `{{crew_url}}`,
+speakers cannot fill `{{pass_url}}` or `{{crew_url}}`, volunteers cannot fill
+`{{pass_url}}` or the session ones. `speaker-welcome`, `speaker-guide` and
+`volunteer-welcome` ship ready to send.
 
 Any other `{{…}}` stops the command before anything is read or sent, naming it.
 Every message also carries `List-Unsubscribe` headers, so mail clients show

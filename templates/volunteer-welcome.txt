@@ -1,0 +1,16 @@
+subject: Thank you for volunteering at {{event_title}}
+
+Hi {{first_name}},
+
+Thank you for helping run {{event_title}}. The day works because of people like you.
+
+If you are looking after a hall, this is your crew link. Open it on your phone;
+it is yours alone, so please do not share it:
+{{crew_url}}
+
+If that line is empty, you have not been given a hall yet and nothing more is
+needed from you for now. We will tell you where to be.
+
+Questions before the day: reply to this email.
+
+To stop hearing from us: {{unsubscribe_url}}

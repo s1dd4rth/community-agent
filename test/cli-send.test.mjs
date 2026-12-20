@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
-import { ensureSchema } from '../lib/schema.js'
+import { ensureSchema, ensureForConfig } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { segment, firstName } from '../lib/segments.js'
 import { passValid, passUrl } from '../lib/checkin.js'
@@ -26,6 +26,7 @@ before(async () => {
   })
   await ensureSchema()
   await ensureMailModel()
+  await ensureForConfig(JSON.parse(CONFIG))
 })
 
 const CONFIG = JSON.stringify({
@@ -474,4 +475,23 @@ test('m4: --send with a real provider refuses a localhost site.url or an example
   // The dry run still works, so the count can be seen while fixing it.
   const dry = io()
   assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+})
+
+// ── Task 9: speakers and volunteers as segments ─────────────────────────────
+test('--to speakers on a registration-only event: placeholders the segment cannot fill are refused before counting', async () => {
+  writeFileSync(join(dir, 'templates', 'bad.txt'), 'subject: Hi\n\nPass: {{pass_url}}\n')
+  await three()
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'bad', '--to', 'volunteers'], t), 1)
+  assert.match(t.errors.join('\n'), /\{\{pass_url\}\}/)
+  assert.equal(sentCount(), 0)
+  assert.doesNotMatch(t.lines.join('\n'), /will get/)
+})
+
+test('the registration segments still refuse speaker placeholders', async () => {
+  writeFileSync(join(dir, 'templates', 'bad.txt'), 'subject: Hi\n\n{{session_title}}\n')
+  await three()
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'bad', '--to', 'registered'], t), 1)
+  assert.match(t.errors.join('\n'), /\{\{session_title\}\}/)
 })
