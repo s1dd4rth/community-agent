@@ -134,3 +134,21 @@ test('the demo home links the pass, day app, both crew links and the hall poster
     }
   }
 })
+
+test('a conference with no agenda of its own still gets the example day', async () => {
+  // What `init --type conference` writes: talk check-in on, no agenda block.
+  const { execFileSync } = await import('node:child_process')
+  const script = `
+    process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({ timezone: 'Asia/Kolkata', site: { name: 'Bare', url: 'https://example.org' }, mail: { from: 'Bare <hello@example.org>', provider: 'console' },
+      events: [{ slug: 'bare-conf', type: 'conference', title: 'Bare Conf', start: '2031-01-10' }] })
+    const { startDemo, applyDemoEnv } = await import('./lib/demo.js')
+    applyDemoEnv()
+    const { sql, credentials } = await startDemo()
+    const [{ n }] = await sql\`select count(*)::int as n from talk_scans where event_slug = 'bare-conf'\`
+    console.log(JSON.stringify({ event: credentials.conference?.event, n }))
+    process.exit(0)`
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', env: { ...process.env, COMMUNITY_CONFIG: '' } })
+  const got = JSON.parse(out.trim().split('\n').pop())
+  assert.equal(got.event, 'bare-conf')
+  assert.ok(got.n > 200)
+})
