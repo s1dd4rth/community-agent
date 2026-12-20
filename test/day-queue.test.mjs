@@ -71,3 +71,14 @@ test('enqueueRating keeps one rating per talk, the newest', () => {
   q.enqueueRating({ session_key: 'a', stars: 4, tags: [], comment: '', rated_at: 200 })
   assert.deepEqual(q.pending().ratings.map((r) => [r.session_key, r.stars, r.rated_at]), [['b', 5, 110], ['a', 4, 200]])
 })
+
+test('a missed-scan report is queued once by id, counted, and leaves when the server names it', () => {
+  q.enqueueMissed({ id: 'report-0001', session: 'm1', action: 'in', note: 'door jammed' })
+  q.enqueueMissed({ id: 'report-0001', session: 'm1', action: 'in', note: 'again' })
+  q.enqueueMissed({ id: 'report-0002', session: 'm1', action: 'out' })
+  assert.deepEqual(q.pending().missed.map((m) => m.id), ['report-0001', 'report-0002'])
+  assert.equal(q.pending().missed[0].note, 'door jammed')
+  assert.equal(q.pendingCount(), 2)
+  q.acknowledge({ scans: [], ratings: [], missed: ['report-0001'] })
+  assert.deepEqual(q.pending().missed.map((m) => m.id), ['report-0002'])
+})

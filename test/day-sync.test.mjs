@@ -80,7 +80,7 @@ test('a phone with empty storage gets its history back', async () => {
   assert.equal(back.scans[0].action, 'in')
   const day = await (await call('GET', '/api/day', { auth: bearer(reg) })).json()
   assert.equal(day.scans.length, 3)
-  assert.deepEqual(day.event, { slug: EVENT, title: 'Example Conf', timezone: 'Asia/Kolkata', ratingTags: ['Clear', 'Good demo', 'Learned something', 'Too fast', 'Too basic', 'Too advanced'] })
+  assert.deepEqual(day.event, { slug: EVENT, title: 'Example Conf', timezone: 'Asia/Kolkata', ratingTags: ['Clear', 'Good demo', 'Learned something', 'Too fast', 'Too basic', 'Too advanced'], missedScans: true })
   assert.deepEqual(day.halls.map((h) => h.key), ['main'])
   assert.equal(day.sessions[0].starts_at, T0)
   assert.equal(day.me.name, 'Asha Test')

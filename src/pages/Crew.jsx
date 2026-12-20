@@ -13,7 +13,9 @@ import { overrunning } from '../../lib/day.js'
 // check-outs. If the mode looks wrong for the moment (OUT before the talk has started) the screen
 // says so in words before anything is recorded. The server says it too, in its reply.
 //
-// The control role sees the halls that need a look, refreshed every 30 seconds.
+// The control role sees the halls that need a look, refreshed every 30 seconds, and (when the event
+// has missed-scan reports on) the open reports: the talk, the hall, in or out and the attendee's
+// note, never a name. Each report is accepted or declined on its own; there is no "accept all".
 
 const C = { bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', dim: '#9aa0a6', ok: '#1e8e3e', warn: '#b06000', bad: '#a50e0e', blue: '#4285f4' }
 const TOKEN_KEY = 'ca_crew_token'
@@ -44,6 +46,8 @@ export default function Crew() {
   const [data, setData] = useState(null)
   const [failed, setFailed] = useState(null)
   const [check, setCheck] = useState(null)
+  const [missed, setMissed] = useState(null)
+  const [deciding, setDeciding] = useState(null)
   const [mode, setMode] = useState('in')
   const [camera, setCamera] = useState(false)
   const [last, setLast] = useState(null)
@@ -71,6 +75,8 @@ export default function Crew() {
       if (status === 200 && json.role === 'control') {
         const c = await api('/api/crew/check')
         if (c.status === 200) setCheck(c.json)
+        const m = await api('/api/crew/missed')
+        setMissed(m.status === 200 ? m.json : null)
       }
     } catch { /* offline: keep the last screen */ }
   }, [api])
@@ -91,6 +97,14 @@ export default function Crew() {
       if (status === 200) load()
       else setPressError(true)
     } catch { setPressError(true) }
+  }
+
+  const decideMissed = async (id, decision) => {
+    setDeciding(id)
+    try {
+      const { status, json } = await api('/api/crew/missed', { id, decision })
+      if (status === 200) setMissed({ ok: true, open: json.open, reported: json.reported, reports: json.reports })
+    } catch { /* stays listed: press again */ } finally { setDeciding(null) }
   }
 
   // Sends every queued scan, oldest first, each with its own id; one that cannot be sent stays queued.
@@ -168,6 +182,23 @@ export default function Crew() {
             </div>
           </div>
         ))}
+        {missed && (
+          <section aria-label="Missed scans" style={{ marginTop: 20 }}>
+            <h2 style={{ fontSize: 18, color: C.text }}>Missed scans: {missed.open} open of {missed.reported} reported</h2>
+            {missed.reports.length === 0 && <p style={{ color: C.dim }}>Nothing waiting.</p>}
+            {missed.reports.map((r) => (
+              <div key={r.id} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
+                <div style={{ fontWeight: 700 }}>{r.title}{r.hall ? ` · ${r.hall}` : ''}</div>
+                <div style={{ color: C.dim }}>{r.action === 'out' ? 'Leaving' : 'Coming in'} · reported {clock(r.reported_at, tz)}</div>
+                {r.note && <p style={{ margin: '6px 0' }}>{r.note}</p>}
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button disabled={deciding === r.id} onClick={() => decideMissed(r.id, 'accepted')} style={{ flex: 1, padding: '12px 0', fontSize: 16, fontWeight: 700, color: '#fff', background: C.ok, border: 0, borderRadius: 10, cursor: 'pointer' }}>Accept</button>
+                  <button disabled={deciding === r.id} onClick={() => decideMissed(r.id, 'declined')} style={{ flex: 1, padding: '12px 0', fontSize: 16, fontWeight: 700, color: C.text, background: 'transparent', border: `1px solid ${C.line}`, borderRadius: 10, cursor: 'pointer' }}>Decline</button>
+                </div>
+              </div>
+            ))}
+          </section>
+        )}
         <p style={{ color: C.dim, fontSize: 13 }}>Refreshes every 30 seconds.</p>
       </Shell>
     )

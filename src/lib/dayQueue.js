@@ -62,6 +62,21 @@ export function enqueueRating(r) {
   return q
 }
 
+/**
+ * Queues a missed-scan report `{ id, session, action, note }`. The id is made on the phone (newScanId)
+ * and a second item with the same id is ignored, so a retry never reports twice.
+ */
+export function enqueueMissed(m) {
+  const q = read('missed', [])
+  if (!q.some((x) => x.id === m.id)) q.push({ id: m.id, session: m.session, action: m.action, note: m.note || '' })
+  write('missed', q)
+  return q
+}
+
+/** The pass's open reports as the server last gave them, so "waiting for the organisers" shows offline. */
+export const saveServerReports = (reports) => write('server_reports', reports)
+export const loadServerReports = () => read('server_reports', [])
+
 /** The last ratings the server gave for this pass, so they show offline. */
 export const saveServerRatings = (ratings) => write('server_ratings', ratings)
 export const loadServerRatings = () => read('server_ratings', [])
