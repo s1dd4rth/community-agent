@@ -1,7 +1,7 @@
 // `community-agent posters`: one SVG per hall per action, signed, and no database.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
@@ -61,5 +61,21 @@ test('posters prints halls that exist only in the database, with safe file names
     assert.match(readFileSync(join(i.cwd, 'out', 'room_3_b-in.svg'), 'utf8'), /Room 3B/)
   } finally {
     _resetForTests()
+  }
+})
+
+test('posters stops, and writes nothing, when the database cannot be read', async () => {
+  process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
+  _resetForTests()
+  const saved = process.env.DATABASE_URL
+  process.env.DATABASE_URL = 'pglite:/dev/null/not-a-database'
+  try {
+    const i = io()
+    assert.equal(await main(['posters', '--event', 'summit', '--out', 'out'], i), 1)
+    assert.match(i.errors.join('\n'), /Could not read the halls from the database/)
+    assert.equal(existsSync(join(i.cwd, 'out')), false, 'no files written')
+  } finally {
+    if (saved === undefined) delete process.env.DATABASE_URL
+    else process.env.DATABASE_URL = saved
   }
 })

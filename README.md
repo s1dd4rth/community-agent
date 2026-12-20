@@ -694,7 +694,8 @@ It writes `<hall>-in.svg` and `<hall>-out.svg`: the hall's name, IN or OUT in la
 that opens the day app at `/day?h=<signed code>`. The code is signed with `BADGE_SECRET`, so a
 poster cannot be invented for a hall that was never printed. It needs `site.url`. Halls come from
 the database (so halls from a CSV or Sessionize import are included, after `agenda import --commit`),
-or from the config's agenda when there is no database to read; file names are made safe.
+or from the config's agenda when no database is configured (or its agenda tables are not set up yet, which it says).
+A database it cannot reach is an error, not a fallback; file names are made safe.
 
 **3. Crew links.** A hall manager opens a link on their phone, with no login. `crew add` makes one
 and prints it once:
@@ -726,10 +727,10 @@ phone and is accepted when it has. It waits only until the session has ended plu
 phone drops it, and a missed-scan report is the way to get the attendance counted. The per-session summary (`summary()` in `lib/ratings.js`) puts
 the number of check-ins beside every mean: "4.2 from 31 of 58 who checked in".
 
-**How a scan finds its talk.** A scan is matched to a hall's talk by time. An IN after a talk's slot
-has ended goes to the next talk in that hall, not the one just finished. A talk the hall manager
-started late keeps its full length, so people arriving during the overrun still count for it. An OUT in
-the gap between two talks goes to the talk people are leaving. Whatever the match, the scan is stored.
+**How a scan finds its talk.** A scan is matched to a hall's talk by time. An IN up to 20 minutes
+before a talk goes to that talk. A talk left running past its slot does not take the arrivals meant for the
+next talk. A talk the hall manager started late keeps its full length. An OUT in a gap between two talks
+goes to the talk people are leaving. Whatever the match, the scan is stored.
 
 **6. Missed scans.** An attendee who was not scanned files a report from the day app. List them and decide each one
 by hand; there is no accept-all:
