@@ -9,6 +9,15 @@ import { hallCode } from '../lib/talks.js'
 import { passSig } from '../lib/checkin.js'
 import { summary, comments, DEFAULT_RATING_TAGS } from '../lib/ratings.js'
 import { eventErrors } from '../lib/config.js'
+import { recordRatings, GIVE_UP_MS } from '../lib/ratings.js'
+
+const store = new Map()
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => { store.set(k, String(v)) },
+  removeItem: (k) => { store.delete(k) },
+}
+const q = await import('../src/lib/dayQueue.js')
 
 const EVENT = 'example-conf-27'
 const cfg = {
@@ -25,8 +34,10 @@ process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 
+const MIN0 = 60_000
 const OFF = 'example-off-27'
-const T0 = Date.parse('2026-03-14T04:30:00Z')
+const T0 = Math.floor(Date.now() / MIN0) * MIN0 - 3 * 3600_000 // the talk ended about two hours ago, inside the 6-hour wait
+
 const MIN = 60_000
 const inCode = hallCode(EVENT, 'main', 'in')
 const inCodeOff = hallCode(OFF, 'main', 'in')
@@ -125,8 +136,10 @@ test('an unknown tag is dropped, a 7-star rating is refused', async () => {
 })
 
 test('a rated_at far in the future is clamped to now; one before 2000 is malformed', async () => {
-  const out = await sync({ scans: [checkIn()], ratings: [rating({ rated_at: Date.now() + 3600_000 })] })
-  assert.ok(out.stored.ratings[0].rated_at <= Date.now() + 1000)
+  const far = Date.now() + 3600_000
+  const out = await sync({ scans: [checkIn()], ratings: [rating({ rated_at: far })] })
+  assert.ok((await stored())[0].rated_at.getTime() <= Date.now() + 1000, 'stored as now')
+  assert.equal(out.stored.ratings[0].rated_at, far, 'the phone is told its own time')
   const bad = await sync({ ratings: [rating({ rated_at: 5 })] })
   assert.ok(bad.results.some((r) => r.note === 'malformed'))
 })
@@ -149,4 +162,63 @@ test('ratingTags in the config: 1 to 12 non-empty strings of up to 30 characters
   for (const bad of [[], 'Clear', [''], [7], ['x'.repeat(31)], Array.from({ length: 13 }, (_, i) => `t${i}`)]) {
     assert.match(errs(bad).join('\n'), /ratingTags/, JSON.stringify(bad))
   }
+})
+
+test('a fast phone clock: the rating is sent once and the queue is empty afterwards', async () => {
+  store.clear(); q.setEvent(EVENT)
+  const at = Date.now() + 10 * MIN
+  q.enqueueRating({ session_key: 'a', stars: 5, tags: [], comment: '', rated_at: at })
+  const out = await sync({ scans: [checkIn()], ratings: q.pending().ratings })
+  assert.ok((await stored())[0].rated_at.getTime() < at, 'stored as the clamped time')
+  q.acknowledge(out.stored)
+  assert.deepEqual(q.pending().ratings, [])
+})
+
+test('not_checked_in waits until 6 hours after the talk ends, then is final and echoed', async () => {
+  const end = T0 + 45 * MIN
+  const r = { id: reg.id, event_slug: EVENT }
+  const before6 = await recordRatings(r, [rating()], { now: end + GIVE_UP_MS - MIN })
+  assert.deepEqual(before6.acked, [])
+  assert.equal(before6.results[0].note, 'not_checked_in')
+  const after6 = await recordRatings(r, [rating()], { now: end + GIVE_UP_MS + MIN })
+  assert.deepEqual(after6.acked, [{ session_key: 'a', rated_at: T0 + 50 * MIN }])
+  assert.equal(after6.results[0].note, 'not_checked_in_final')
+  assert.equal((await stored()).length, 0)
+})
+
+test('the 6 hours run from the real end when a hall manager stamped one', async () => {
+  const r = { id: reg.id, event_slug: EVENT }
+  await pg.query("insert into session_live (event_slug, session_key, started_at, ended_at) values ($1, 'a', $2, $3)", [EVENT, new Date(T0).toISOString(), new Date(T0 + 80 * MIN).toISOString()])
+  const out = await recordRatings(r, [rating()], { now: T0 + 80 * MIN + GIVE_UP_MS - MIN })
+  assert.equal(out.results[0].note, 'not_checked_in')
+})
+
+test('an in for a different talk, or a scan with no session, does not allow a rating', async () => {
+  const r = { id: reg.id, event_slug: EVENT }
+  await pg.query("insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('s-other-01', $1, $2, 'main', 'b', 'in', now(), 'pass')", [EVENT, reg.id])
+  await pg.query("insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('s-null-001', $1, $2, 'main', null, 'in', now(), 'pass')", [EVENT, reg.id])
+  const out = await recordRatings(r, [rating()], { now: T0 + 50 * MIN })
+  assert.equal(out.results[0].note, 'not_checked_in')
+  assert.equal((await stored()).length, 0)
+})
+
+test('one person with two in scans counts once in checked_in', async () => {
+  await sync({ scans: [checkIn('scan-in-0001'), checkIn('scan-in-0002', T0 + 2 * MIN)] })
+  assert.equal((await summary(EVENT))[0].checked_in, 1)
+})
+
+test('a rating for a withdrawn session is acked as no_session', async () => {
+  await pg.query("update sessions set status = 'withdrawn' where event_slug = $1 and key = 'a'", [EVENT])
+  const out = await recordRatings({ id: reg.id, event_slug: EVENT }, [rating()], { now: T0 + 50 * MIN })
+  assert.equal(out.results[0].note, 'no_session')
+  assert.equal(out.acked.length, 1)
+})
+
+test('rated_at must be a whole number of milliseconds; comments are cut by characters', async () => {
+  const r = { id: reg.id, event_slug: EVENT }
+  await sync({ scans: [checkIn()] })
+  const frac = await recordRatings(r, [rating({ rated_at: T0 + 50 * MIN + 0.5 })], { now: T0 + 60 * MIN })
+  assert.equal(frac.results[0].note, 'malformed')
+  await recordRatings(r, [rating({ comment: '😀'.repeat(700) })], { now: T0 + 60 * MIN })
+  assert.equal(Array.from((await stored())[0].comment).length, 600)
 })

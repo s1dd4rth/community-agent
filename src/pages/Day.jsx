@@ -172,7 +172,9 @@ export default function Day() {
     const action = readCode(code).action
     setResult(res ? say(res, dayRef.current, t, action) : { tone: 'warn', text: 'Saved on this phone. It will check in as soon as there is signal.' })
     // Leaving a talk is the moment to rate it.
-    if (action === 'out' && res?.session_key && dayRef.current?.event?.ratingTags) setSheet(res.session_key)
+    // Only for a talk this person has an in for (merged scans, so a crew scan counts), never on a stray out.
+    const had = merge(pending().scans, loadServerScans()).some((x) => x.action === 'in' && x.session_key === res?.session_key)
+    if (action === 'out' && res?.session_key && had && dayRef.current?.event?.ratingTags) setSheet(res.session_key)
   }, [sync, refresh])
 
   const saveRating = useCallback((r) => {

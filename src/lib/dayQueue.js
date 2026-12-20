@@ -82,9 +82,9 @@ export function acknowledge(stored) {
   const done = (list) => new Set(list || [])
   const scans = done(stored?.scans)
   // A rating leaves the queue only if the server has it at least as new as the phone's, so a
-  // re-rating made while the first was in flight stays queued. Task 6: the server should echo
-  // { session_key, rated_at }; while it echoes bare session keys, acknowledge by session_key.
-  const acked = new Map((stored?.ratings || []).map((r) => (typeof r === 'string' ? [r, null] : [r.session_key, r.rated_at ?? null])))
+  // re-rating made while the first was in flight stays queued. The server echoes { session_key, rated_at };
+  // a null rated_at means drop it whatever its time.
+  const acked = new Map((stored?.ratings || []).map((r) => [r.session_key, r.rated_at ?? null]))
   const missed = done(stored?.missed)
   write('scans', read('scans', []).filter((s) => !scans.has(s.id)))
   write('ratings', read('ratings', []).filter((r) => !(acked.has(r.session_key) && (acked.get(r.session_key) === null || !(r.rated_at > acked.get(r.session_key))))))
