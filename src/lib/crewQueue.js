@@ -9,15 +9,18 @@ let scope = ''
 export const setScope = (id) => { scope = String(id || '') }
 const KEY = () => `ca_crew_${scope}_queue`
 
+// A mirror of each scope's queue, so a scan survives a storage that throws (private mode, full).
+const mirror = {}
 const read = () => {
   try {
     const raw = globalThis.localStorage.getItem(KEY())
     const v = raw ? JSON.parse(raw) : []
     return Array.isArray(v) ? v : []
-  } catch { return [] }
+  } catch { return mirror[scope] ? [...mirror[scope]] : [] }
 }
 const write = (q) => {
-  try { globalThis.localStorage.setItem(KEY(), JSON.stringify(q)) } catch { /* in-memory copy still works */ }
+  mirror[scope] = q
+  try { globalThis.localStorage.setItem(KEY(), JSON.stringify(q)) } catch { /* the mirror still holds it this session */ }
 }
 
 /** Queues `{ id, pass, action, at }`. A second item with the same id is ignored. */
@@ -40,11 +43,22 @@ export function acknowledge(id) {
 }
 
 /**
- * How a send's reply should be handled: `done` leaves the queue (stored, or a pass the server
- * will never accept), `retry` stays queued (offline, 5xx, 401 shows its own message).
+ * What to do with a scan after the server's reply (`error` is the reply's error code):
+ *   done      stored: leave the queue
+ *   bad-pass  the pass itself is refused (400, or 404 pass_not_found): leave the queue
+ *   forbidden 403, this link cannot scan: leave the queue
+ *   off       any other 404 (crew or check-in switched off, event gone): KEEP, an organiser can switch it back on
+ *   revoked   401: KEEP
+ *   retry     offline, timeout, 5xx: KEEP
  */
-export function outcome(status) {
+export function outcome(status, error) {
   if (status === 200) return 'done'
-  if (status === 400 || status === 404) return 'done'
+  if (status === 400 || (status === 404 && error === 'pass_not_found')) return 'bad-pass'
+  if (status === 403) return 'forbidden'
+  if (status === 404) return 'off'
+  if (status === 401) return 'revoked'
   return 'retry'
 }
+
+/** Whether the scan leaves the queue for this outcome. */
+export const leaves = (o) => o === 'done' || o === 'bad-pass' || o === 'forbidden'

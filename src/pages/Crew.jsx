@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useQrCamera } from '../lib/useQrCamera.js'
 import { modeBand } from '../lib/crewMode.js'
-import { setScope, enqueue, pending, pendingCount, acknowledge, outcome } from '../lib/crewQueue.js'
+import { setScope, enqueue, pending, pendingCount, acknowledge, outcome, leaves } from '../lib/crewQueue.js'
 import { overrunning } from '../../lib/day.js'
 
 // The hall crew's screen, opened from a crew link (/crew?t=<id>.<sig>).
@@ -54,9 +54,14 @@ export default function Crew() {
   const lastCode = useRef({ code: '', at: 0 })
 
   const api = useCallback(async (path, body) => {
-    const res = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    // A stalled request on venue wifi must not hold the queue: abort after 10 seconds, which lands in the callers' retry path.
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 10_000)
+    try {
+    const res = await fetch(path, { signal: ctl.signal, method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
     const json = await res.json().catch(() => ({}))
     return { status: res.status, json }
+    } finally { clearTimeout(timer) }
   }, [token])
 
   const load = useCallback(async () => {
@@ -93,23 +98,26 @@ export default function Crew() {
     if (sending.current) return
     sending.current = true
     try {
-      for (const item of pending()) {
-        let status
-        let json = {}
-        try { ({ status, json } = await api('/api/crew/scan', item)) } catch { break }
-        if (status === 401) { setLast({ ok: false, text: 'This link has been revoked. Ask the organisers for a new one.' }); break }
-        if (outcome(status) === 'retry') {
-          setLast({ ok: false, text: status >= 500 ? 'Server error, try again' : 'Not sent yet, it will retry.' })
-          break
+      let failed = false
+      do {
+        for (const item of pending()) {
+          let status
+          let json = {}
+          try { ({ status, json } = await api('/api/crew/scan', item)) } catch { failed = true; break }
+          const o = outcome(status, json.error)
+          if (o === 'revoked') { setLast({ ok: false, text: 'This link has been revoked. Ask the organisers for a new one.' }); failed = true; break }
+          if (o === 'off') { setLast({ ok: false, text: 'Scanning is switched off for this event; scans are kept.' }); failed = true; break }
+          if (o === 'retry') { setLast({ ok: false, text: status >= 500 ? 'Server error, try again' : 'Not sent yet, it will retry.' }); failed = true; break }
+          if (leaves(o)) acknowledge(item.id)
+          if (o === 'done') {
+            setLast({ ok: true, warning: json.warning, action: item.action, name: json.name })
+            load()
+          } else {
+            setLast({ ok: false, text: o === 'forbidden' ? "This link can't scan." : json.error === 'pass_not_found' ? 'This pass is for another event.' : 'That is not a pass. Try again.' })
+          }
         }
-        acknowledge(item.id)
-        if (status === 200) {
-          setLast({ ok: true, warning: json.warning, action: item.action, name: json.name })
-          load()
-        } else {
-          setLast({ ok: false, text: 'That is not a pass. Try again.' })
-        }
-      }
+        // A scan tapped while this loop was sending is picked up now, not at the next tick.
+      } while (!failed && pendingCount() > 0)
     } finally {
       sending.current = false
       setWaiting(pendingCount())
@@ -217,7 +225,7 @@ export default function Crew() {
           {pressError && <p role="alert" style={{ color: '#f28b82', fontWeight: 700 }}>Not saved. Try again.</p>}
           {last && (
             <p role="status" style={{ fontWeight: 600, color: last.ok ? (last.warning ? '#ffb74d' : '#81c995') : '#f28b82' }}>
-              {last.ok ? `${last.action.toUpperCase()} · ${last.name || 'recorded'}.` : last.text}{last.warning ? ` ${last.warning}` : ''}
+              {last.ok ? `${last.action.toUpperCase()} · ${last.name || 'recorded'}` : last.text}{last.warning ? ` ${last.warning}` : ''}
             </p>
           )}
         </>

@@ -129,7 +129,9 @@ test('a crew scan is stored in its own hall whatever code an item carries, and a
 test('a pass from another event is 404, a bad signature 400', async () => {
   await agenda([['m1', 'main', -5, 40]])
   const foreign = (await pg.query(`insert into registrations (email, name, event_slug) values ('c@example.org', 'Cy Test', $1) returning id`, [OTHER])).rows[0]
-  assert.equal((await call('POST', '/api/crew/scan', hallA, { pass: passOf(foreign), action: 'in', id: 'scan-000001' })).status, 404)
+  const wrong = await call('POST', '/api/crew/scan', hallA, { pass: passOf(foreign), action: 'in', id: 'scan-000001' })
+  assert.equal(wrong.status, 404)
+  assert.equal((await wrong.json()).error, 'pass_not_found')
   assert.equal((await call('POST', '/api/crew/scan', hallA, { pass: `${reg.id}.deadbeefdeadbeef`, action: 'in', id: 'scan-000002' })).status, 400)
 })
 
@@ -220,7 +222,9 @@ test('the warning follows where the scan was stored: OUT in the gap after a talk
 test('a pass whose registration is not confirmed is 404', async () => {
   await agenda([['m1', 'main', -5, 40]])
   const cancelled = (await pg.query(`select id from registrations where status = 'cancelled'`)).rows[0]
-  assert.equal((await call('POST', '/api/crew/scan', hallA, { pass: passOf(cancelled), action: 'in', id: 'scan-000001' })).status, 404)
+  const res = await call('POST', '/api/crew/scan', hallA, { pass: passOf(cancelled), action: 'in', id: 'scan-000001' })
+  assert.equal(res.status, 404)
+  assert.equal((await res.json()).error, 'pass_not_found')
 })
 
 test('a hall link sees only its own hall\'s live stamps', async () => {

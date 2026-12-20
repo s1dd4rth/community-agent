@@ -32,9 +32,25 @@ test('queues are per link', () => {
   assert.equal(q.pendingCount(), 0)
 })
 
-test('outcome: stored and unacceptable passes leave; offline, 401 and 5xx stay', () => {
+test('outcome: each reply decides whether the scan stays', () => {
   assert.equal(q.outcome(200), 'done')
-  assert.equal(q.outcome(400), 'done')
-  assert.equal(q.outcome(404), 'done')
-  for (const s of [401, 500, 502, 0]) assert.equal(q.outcome(s), 'retry')
+  assert.equal(q.outcome(400, 'bad_pass'), 'bad-pass')
+  assert.equal(q.outcome(404, 'pass_not_found'), 'bad-pass')
+  assert.equal(q.outcome(403, 'forbidden'), 'forbidden')
+  assert.equal(q.outcome(404, 'not_found'), 'off')
+  assert.equal(q.outcome(401), 'revoked')
+  for (const s of [500, 502, 0]) assert.equal(q.outcome(s), 'retry')
+  assert.deepEqual(['done', 'bad-pass', 'forbidden', 'off', 'revoked', 'retry'].filter(q.leaves), ['done', 'bad-pass', 'forbidden'])
+})
+
+test('a storage that throws still holds the queue for this session', () => {
+  const real = globalThis.localStorage
+  globalThis.localStorage = { getItem: () => { throw new Error('blocked') }, setItem: () => { throw new Error('blocked') } }
+  try {
+    q.setScope('cccc')
+    q.enqueue({ id: 'scan-0009', pass: 'p', action: 'in', at: 1 })
+    assert.equal(q.pendingCount(), 1)
+    q.acknowledge('scan-0009')
+    assert.equal(q.pendingCount(), 0)
+  } finally { globalThis.localStorage = real }
 })
