@@ -9,18 +9,23 @@ let scope = ''
 export const setScope = (id) => { scope = String(id || '') }
 const KEY = () => `ca_crew_${scope}_queue`
 
-// A mirror of each scope's queue, so a scan survives a storage that throws (private mode, full).
+// An in-memory mirror per scope. Storage is the source of truth while it works; once a read or a
+// write has failed (private mode, full, blocked) read() answers from the mirror, so a queued scan
+// is still there to send, and a sent one still leaves. Nothing survives a reload with storage down.
 const mirror = {}
+const failed = new Set()
 const read = () => {
+  const scope0 = scope
+  if (failed.has(scope0)) return [...(mirror[scope0] || [])]
   try {
     const raw = globalThis.localStorage.getItem(KEY())
     const v = raw ? JSON.parse(raw) : []
     return Array.isArray(v) ? v : []
-  } catch { return mirror[scope] ? [...mirror[scope]] : [] }
+  } catch { failed.add(scope0); return [...(mirror[scope0] || [])] }
 }
 const write = (q) => {
-  mirror[scope] = q
-  try { globalThis.localStorage.setItem(KEY(), JSON.stringify(q)) } catch { /* the mirror still holds it this session */ }
+  mirror[scope] = [...q]
+  try { globalThis.localStorage.setItem(KEY(), JSON.stringify(q)); failed.delete(scope) } catch { failed.add(scope) }
 }
 
 /** Queues `{ id, pass, action, at }`. A second item with the same id is ignored. */

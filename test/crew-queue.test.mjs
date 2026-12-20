@@ -54,3 +54,28 @@ test('a storage that throws still holds the queue for this session', () => {
     assert.equal(q.pendingCount(), 0)
   } finally { globalThis.localStorage = real }
 })
+
+test('with storage blocked, a queued scan is pending and acknowledge removes it', () => {
+  const real = globalThis.localStorage
+  const boom = () => { throw new Error('blocked') }
+  globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom }
+  try {
+    q.setScope('blk1')
+    q.enqueue({ id: 'scan-0001', pass: 'p', action: 'in', at: 1 })
+    assert.equal(q.pendingCount(), 1)
+    q.acknowledge('scan-0001')
+    assert.equal(q.pendingCount(), 0)
+  } finally { globalThis.localStorage = real }
+})
+
+test('with only setItem throwing, an acknowledged scan leaves the queue', () => {
+  const real = globalThis.localStorage
+  globalThis.localStorage = { getItem: (k) => real.getItem(k), setItem: () => { throw new Error('full') }, removeItem: () => {} }
+  try {
+    q.setScope('full1')
+    q.enqueue({ id: 'scan-0001', pass: 'p', action: 'in', at: 1 })
+    q.enqueue({ id: 'scan-0002', pass: 'p', action: 'in', at: 2 })
+    q.acknowledge('scan-0001')
+    assert.deepEqual(q.pending().map((s) => s.id), ['scan-0002'])
+  } finally { globalThis.localStorage = real }
+})

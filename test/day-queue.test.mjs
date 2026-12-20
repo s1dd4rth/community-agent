@@ -82,3 +82,29 @@ test('a missed-scan report is queued once by id, counted, and leaves when the se
   q.acknowledge({ scans: [], ratings: [], missed: ['report-0001'] })
   assert.deepEqual(q.pending().missed.map((m) => m.id), ['report-0002'])
 })
+
+test('with storage blocked, a queued scan is still pending and acknowledge still removes it', () => {
+  const real = globalThis.localStorage
+  const boom = () => { throw new Error('blocked') }
+  globalThis.localStorage = { getItem: boom, setItem: boom, removeItem: boom }
+  try {
+    q.setEvent('blocked-ev')
+    q.enqueue({ id: 'scan-0001', code: 'CA1.x.main.in.abc', at: 1 })
+    assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0001'])
+    q.acknowledge({ scans: ['scan-0001'] })
+    assert.equal(q.pendingCount(), 0)
+  } finally { globalThis.localStorage = real }
+})
+
+test('with only setItem throwing, the queue still reads back and drains', () => {
+  const real = globalThis.localStorage
+  globalThis.localStorage = { getItem: (k) => real.getItem(k), setItem: () => { throw new Error('full') }, removeItem: () => {} }
+  try {
+    q.setEvent('full-ev')
+    q.enqueue({ id: 'scan-0001', code: 'CA1.x.main.in.abc', at: 1 })
+    q.enqueue({ id: 'scan-0002', code: 'CA1.x.main.in.abc', at: 2 })
+    assert.equal(q.pendingCount(), 2)
+    q.acknowledge({ scans: ['scan-0001'] })
+    assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0002'])
+  } finally { globalThis.localStorage = real }
+})

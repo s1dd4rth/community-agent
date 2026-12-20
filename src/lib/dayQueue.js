@@ -17,19 +17,31 @@ let event = ''
 export const setEvent = (slug) => { event = String(slug || '') }
 const key = (name) => `ca_day_${event}_${name}`
 
+// An in-memory mirror of what was last written, per key. Storage is the source of truth while it
+// works (another tab may have written to it); once a read or write of a key has failed, the mirror
+// is what read() returns, so a scan queued on a phone whose storage is blocked or full is still
+// there to send this session. It does not survive a reload: nothing can, with storage down.
+const mirror = new Map()
+const failed = new Set()
 const read = (name, fallback) => {
+  const k = key(name)
+  if (failed.has(k)) return mirror.has(k) ? structuredClone(mirror.get(k)) : fallback
   try {
-    const raw = globalThis.localStorage.getItem(key(name))
+    const raw = globalThis.localStorage.getItem(k)
     return raw ? JSON.parse(raw) : fallback
   } catch {
-    return fallback
+    failed.add(k)
+    return mirror.has(k) ? structuredClone(mirror.get(k)) : fallback
   }
 }
 const write = (name, value) => {
+  const k = key(name)
+  mirror.set(k, structuredClone(value))
   try {
-    globalThis.localStorage.setItem(key(name), JSON.stringify(value))
+    globalThis.localStorage.setItem(k, JSON.stringify(value))
+    failed.delete(k)
   } catch {
-    /* storage full or blocked: the in-memory copy still works this session */
+    failed.add(k) // storage full or blocked: read() answers from the mirror from now on
   }
 }
 

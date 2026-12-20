@@ -113,7 +113,9 @@ export default function Crew() {
     sending.current = true
     try {
       let failed = false
+      let passes = 0
       do {
+        passes += 1
         for (const item of pending()) {
           let status
           let json = {}
@@ -131,7 +133,7 @@ export default function Crew() {
           }
         }
         // A scan tapped while this loop was sending is picked up now, not at the next tick.
-      } while (!failed && pendingCount() > 0)
+      } while (!failed && pendingCount() > 0 && passes < 2) // one pass, plus one rerun for a scan tapped meanwhile
     } finally {
       sending.current = false
       setWaiting(pendingCount())

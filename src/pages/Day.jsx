@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import QRCode from 'qrcode'
 import { useQrCamera } from '../lib/useQrCamera.js'
+import { entryFromUrl } from '../lib/dayEntry.js'
 import { bounds, attendance } from '../../lib/day.js'
 import { readCode, setEvent, enqueue, enqueueRating, enqueueMissed, saveServerReports, loadServerReports, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, saveServerRatings, loadServerRatings, newScanId } from '../lib/dayQueue.js'
 
@@ -30,14 +31,15 @@ const C = { bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', di
 const PASS_KEY = 'ca_day_pass'
 
 const read = (k, f) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : f } catch { return f } }
-const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* in-memory copy still works */ } }
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* storage full or blocked: not saved, nothing else depends on it */ } }
 
-function readPass() {
+// What the address means: the pass in it (saved for next time) or the one saved on this phone,
+// and a hall code when a poster was scanned with the phone's own camera (?h=).
+function readEntry() {
+  const e = entryFromUrl(window.location.href, read(PASS_KEY, null))
   const p = new URLSearchParams(window.location.search)
-  const r = p.get('r')
-  const s = p.get('s')
-  if (r && s) { write(PASS_KEY, { r, s }); return { r, s } }
-  return read(PASS_KEY, null)
+  if (p.get('r') && p.get('s')) write(PASS_KEY, e.pass)
+  return e
 }
 
 // A hall poster's QR: the code itself, or a link carrying it as ?h=.
@@ -78,7 +80,10 @@ function say(res, day, at, action = 'in') {
 }
 
 export default function Day() {
-  const [pass] = useState(readPass)
+  const [entry] = useState(readEntry)
+  const pass = entry.pass
+  const loadedAt = useRef(Date.now())
+  const posterDone = useRef(false)
   const [day, setDay] = useState(() => read(`ca_day_cache_${pass?.r}`, null))
   const [scans, setScans] = useState([])
   const [waiting, setWaiting] = useState(0)
@@ -167,9 +172,9 @@ export default function Day() {
     QRCode.toString(`${window.location.origin}/pass?r=${encodeURIComponent(pass.r)}&s=${pass.s}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setPassQr, () => {})
   }, [pass])
 
-  const onCode = useCallback(async (raw) => {
+  const onCode = useCallback(async (raw, at) => {
     const code = hallCodeOf(raw)
-    const t = Date.now()
+    const t = at || Date.now()
     if (last.current.raw === raw && t - last.current.at < 5000) return
     last.current = { raw, at: t }
     if (!code) { setResult({ tone: 'bad', text: 'That is not a hall code. Look for the poster by the hall door.' }); return }
@@ -186,6 +191,15 @@ export default function Day() {
     const had = merge(pending().scans, loadServerScans()).some((x) => x.action === 'in' && x.session_key === res?.session_key)
     if (action === 'out' && res?.session_key && had && dayRef.current?.event?.ratingTags) setSheet(res.session_key)
   }, [sync, refresh])
+
+  // A poster scanned with the phone's own camera lands here as /day?h=<code>: record it once, then
+  // take ?h= out of the address so a reload does not scan it again.
+  useEffect(() => {
+    if (posterDone.current || !entry.strip) return
+    posterDone.current = true
+    try { const u = new URL(window.location.href); u.searchParams.delete('h'); window.history.replaceState(null, '', u.pathname + u.search + u.hash) } catch { /* the address stays as it is */ }
+    if (entry.hallCode && pass) onCode(entry.hallCode, loadedAt.current)
+  }, [entry, pass, onCode])
 
   const saveRating = useCallback((r) => {
     enqueueRating({ ...r, rated_at: Date.now() })
@@ -205,7 +219,7 @@ export default function Day() {
   const noCamera = denied || Boolean(error) || !navigator.mediaDevices?.getUserMedia
   useEffect(() => { if (error) { setDenied(true); setCamera(false) } }, [error])
 
-  if (!pass) return <Shell><p>Open this from the link on your pass.</p></Shell>
+  if (!pass) return <Shell><p>{entry.needsPass ? 'Open your pass link first (from your email), then scan the poster again.' : 'Open this from the link on your pass.'}</p></Shell>
   if (day?.error) return <Shell><p>This pass was not accepted for the day app. Open the link from your confirmation email, or ask an organiser.</p></Shell>
   if (!day?.event) return <Shell><p style={{ color: C.dim }}>Loading…</p></Shell>
 
