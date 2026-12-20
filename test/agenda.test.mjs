@@ -84,6 +84,13 @@ test('config speakers are validated: unique keys, a real email, and sessions nam
   assert.doesNotThrow(() => validate(cfg([conf({ halls: HALLS, speakers: [{ key: 'x', name: 'X Person', email: 'x@example.org' }], sessions })])))
 })
 
+test('a config session date must be a real day', () => {
+  for (const date of ['2027-02-30', '2027-13-01', '2027-00-10']) {
+    const sessions = [{ hall: 'main', date, start: '10:00', end: '10:45', title: 'Talk' }]
+    assert.throws(() => validate(cfg([conf({ halls: HALLS, sessions })])), /events\[0\]\.agenda\.sessions\[0\]\.date:/, date)
+  }
+})
+
 test('a plain list of { at, title } is still the event page running order', () => {
   const running = [{ at: '09:30', title: 'Doors' }]
   assert.doesNotThrow(() => validate(cfg([{ ...conf(), agenda: running }])))

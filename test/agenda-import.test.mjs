@@ -271,6 +271,16 @@ test('an impossible date is invalid', async () => {
   assert.match(r.text, /row 1: date "2027-02-30" is not like 2027-04-17/)
 })
 
+test('a month 13 or day 0 skips that row, and the rest still import', async () => {
+  writeFileSync(join(dir, 'm.csv'), 'hall,date,start,end,title\nHall A,2027-13-01,09:00,09:30,Bad month\nHall A,2027-03-14,09:00,09:30,Fine\nHall A,2027-00-10,10:00,10:30,Bad zero\nHall A,2027-02-30,11:00,11:30,Bad day\n')
+  const r = await importCmd('csv', join(dir, 'm.csv'), '--commit')
+  assert.equal(r.code, 0, r.errors)
+  assert.match(r.text, /row 1: date "2027-13-01"/)
+  assert.match(r.text, /row 3: date "2027-00-10"/)
+  assert.match(r.text, /row 4: date "2027-02-30"/)
+  assert.equal(await count('sessions'), 1)
+})
+
 test('without the tables the command says to run setup', async () => {
   await pg.exec('alter table halls rename to halls_x')
   process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(WITH_SPEAKERS())
