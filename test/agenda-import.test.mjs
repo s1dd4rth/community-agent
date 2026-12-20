@@ -301,3 +301,10 @@ test('bad flags and a missing file are one readable line', async () => {
   const c = await importCmd('ical', 'x')
   assert.equal(c.code, 2)
 })
+
+test('a speaker email typo is caught by the built-in check when no emailDomains is set', async () => {
+  writeFileSync(join(dir, 'typo.csv'), 'hall,date,start,end,title,speakers,speaker emails\nHall A,2027-03-14,09:00,09:30,Typo talk,Zed Park,zed@gmail.con\n')
+  const r = await importCmd('csv', join(dir, 'typo.csv'))
+  assert.match(r.text, /1 of 1 rows invalid/)
+  assert.match(r.text, /gmail/)
+})
