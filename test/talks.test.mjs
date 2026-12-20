@@ -69,9 +69,9 @@ test('a forged code and an unknown hall are acknowledged, not stored', async () 
   const out = await recordScans(reg, [
     { id: a, code: inCode.slice(0, -2) + 'zz', at: T0 },
     { id: b, code: hallCode(EVENT, 'ghost', 'in'), at: T0 },
-    { id: c, at: T0 }, // neither a code nor a hall
+    { id: c, at: T0 }, // no code
   ], { now: T0 })
-  assert.deepEqual(out.results.map((r) => r.note), ['bad_code', 'unknown_hall', 'malformed'])
+  assert.deepEqual(out.results.map((r) => r.note), ['bad_code', 'unknown_hall', 'unsigned'])
   assert.deepEqual(out.stored, [a, b, c])
   assert.equal((await scansFor(reg.id, EVENT)).length, 0)
 })
