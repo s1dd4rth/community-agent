@@ -1,0 +1,180 @@
+import { useState, useEffect, useRef, useCallback } from 'react'
+import { useQrCamera } from '../lib/useQrCamera.js'
+import { modeBand } from '../lib/crewMode.js'
+import { overrunning } from '../../lib/day.js'
+
+// The hall crew's screen, opened from a crew link (/crew?t=<id>.<sig>).
+//
+// A hall manager sees the session in progress, big Start and End buttons, and a fallback scan of
+// an attendee's pass whose phone cannot scan the hall poster. The mode (IN or OUT) is a
+// full-width coloured band with the word at 48px, and it is IN every time the screen opens: it is
+// never remembered, because a screen left on OUT is how one session logged 2 check-ins and 259
+// check-outs. If the mode looks wrong for the moment (OUT before the talk has started) the screen
+// says so in words before anything is recorded. The server says it too, in its reply.
+//
+// The control role sees the halls that need a look, refreshed every 30 seconds.
+
+const C = { bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', dim: '#9aa0a6', ok: '#1e8e3e', warn: '#b06000', bad: '#a50e0e', blue: '#4285f4' }
+const TOKEN_KEY = 'ca_crew_token'
+const REFRESH_MS = 15_000
+const CONTROL_MS = 30_000
+const MIN = 60_000
+
+const bigButton = { display: 'block', width: '100%', padding: '18px 16px', fontSize: 20, fontWeight: 700, color: '#fff', background: C.blue, border: 0, borderRadius: 12, cursor: 'pointer' }
+
+function readToken() {
+  try {
+    const t = new URLSearchParams(window.location.search).get('t')
+    if (t) { localStorage.setItem(TOKEN_KEY, t); return t }
+    return localStorage.getItem(TOKEN_KEY)
+  } catch { return null }
+}
+
+const clock = (ms, tz) => new Date(ms).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: tz })
+const newId = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : `${Date.now().toString(16)}${Math.random().toString(16).slice(2, 14)}`)
+
+function Shell({ children }) {
+  return <div style={{ minHeight: '100vh', background: C.bg, color: C.text, fontFamily: 'system-ui, sans-serif', padding: 16, maxWidth: 560, margin: '0 auto' }}>{children}</div>
+}
+
+export default function Crew() {
+  const token = useRef(readToken()).current
+  const [data, setData] = useState(null)
+  const [failed, setFailed] = useState(null)
+  const [check, setCheck] = useState(null)
+  const [mode, setMode] = useState('in')
+  const [camera, setCamera] = useState(false)
+  const [last, setLast] = useState(null)
+  const [now, setNow] = useState(Date.now())
+  const lastCode = useRef({ code: '', at: 0 })
+
+  const api = useCallback(async (path, body) => {
+    const res = await fetch(path, { method: body ? 'POST' : 'GET', headers: { Authorization: `Bearer ${token}`, ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    const json = await res.json().catch(() => ({}))
+    return { status: res.status, json }
+  }, [token])
+
+  const load = useCallback(async () => {
+    try {
+      const { status, json } = await api('/api/crew')
+      if (status === 200) { setData(json); setFailed(null) } else if (status === 401 || status === 404) setFailed(status)
+      if (status === 200 && json.role === 'control') {
+        const c = await api('/api/crew/check')
+        if (c.status === 200) setCheck(c.json)
+      }
+    } catch { /* offline: keep the last screen */ }
+  }, [api])
+
+  const role = data?.role
+  useEffect(() => {
+    if (!token) return undefined
+    load()
+    const t = setInterval(() => { setNow(Date.now()); load() }, role === 'control' ? CONTROL_MS : REFRESH_MS)
+    return () => clearInterval(t)
+  }, [token, role, load])
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(t) }, [])
+
+  const press = async (session, action) => {
+    const { status } = await api('/api/crew/live', { session, action })
+    if (status === 200) load()
+  }
+
+  const onCode = useCallback(async (raw) => {
+    const prev = lastCode.current
+    if (raw === prev.code && Date.now() - prev.at < 4000) return
+    lastCode.current = { code: raw, at: Date.now() }
+    try {
+      const { status, json } = await api('/api/crew/scan', { pass: raw, action: mode, id: newId(), at: Date.now() })
+      setLast(status === 200 ? { ok: true, warning: json.warning, action: mode } : { ok: false, text: status === 404 ? 'That pass is for another event.' : 'That is not a pass. Try again.' })
+      if (status === 200) load()
+    } catch {
+      setLast({ ok: false, text: 'No signal. Hold the pass up again in a moment.' })
+    }
+  }, [api, mode, load])
+  const { videoRef, canvasRef, error } = useQrCamera(camera, onCode)
+
+  if (!token) return <Shell><p>Open this from the link you were sent.</p></Shell>
+  if (failed) return <Shell><p>This link is not working. It may have been replaced. Ask the organisers for a new one.</p></Shell>
+  if (!data) return <Shell><p style={{ color: C.dim }}>Loading…</p></Shell>
+  const tz = data.event.timezone
+
+  if (data.role === 'control') {
+    const rows = check?.halls || []
+    return (
+      <Shell>
+        <h1 style={{ fontSize: 22, color: C.text }}>{data.event.title}: halls to check</h1>
+        {rows.length === 0 && <p style={{ color: C.dim }}>Every hall is on track.</p>}
+        {rows.map((r) => (
+          <div key={r.hall.key} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
+            <div style={{ fontSize: 18, fontWeight: 700 }}>{r.hall.name}</div>
+            <div>{r.session.title}</div>
+            <div style={{ color: C.warn, fontWeight: 600 }}>
+              {r.reason === 'not-started' && `Not started: ${r.minutes} minutes late`}
+              {r.reason === 'overrunning' && `Running ${r.minutes} minutes over`}
+              {r.reason === 'not-ended' && 'The next talk has started, this one was never ended'}
+            </div>
+          </div>
+        ))}
+        <p style={{ color: C.dim, fontSize: 13 }}>Refreshes every 30 seconds.</p>
+      </Shell>
+    )
+  }
+
+  const session = data.sessions.find((s) => s.key === data.current)
+  const live = session ? data.live[session.key] : null
+  const started = Boolean(live?.started_at)
+  const ended = Boolean(live?.ended_at)
+  const count = session ? data.counts[session.key] : null
+  const over = session && overrunning(session, live, now)
+  const band = modeBand(mode)
+  const earlyOut = mode === 'out' && session && !started
+
+  return (
+    <Shell>
+      <h1 style={{ fontSize: 22, marginBottom: 4, color: C.text }}>{data.label || data.event.title}</h1>
+      {!session && <p style={{ color: C.dim }}>No sessions in this hall.</p>}
+      {session && (
+        <>
+          <div style={{ fontSize: 20, fontWeight: 700 }}>{session.title}</div>
+          <div style={{ color: C.dim, marginBottom: 12 }}>
+            {clock(session.starts_at, tz)} to {clock(session.ends_at, tz)}
+            {started && !ended && ` · started ${clock(live.started_at, tz)}`}
+            {ended && ` · ended ${clock(live.ended_at, tz)}`}
+            {!started && !ended && now > session.starts_at + 5 * MIN && ' · not started'}
+          </div>
+          {over && (
+            <div role="alert" style={{ background: C.warn, borderRadius: 12, padding: 14, marginBottom: 12, fontWeight: 700 }}>
+              Running {Math.round((now - session.ends_at) / MIN)} minutes over. End it?
+              <button onClick={() => press(session.key, 'end')} style={{ ...bigButton, background: C.bad, marginTop: 8 }}>End now</button>
+            </div>
+          )}
+          <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+            <button onClick={() => press(session.key, 'start')} disabled={started && !ended} style={{ ...bigButton, background: C.ok, opacity: started && !ended ? 0.4 : 1 }}>Start</button>
+            <button onClick={() => press(session.key, 'end')} disabled={!started || ended} style={{ ...bigButton, background: C.bad, opacity: !started || ended ? 0.4 : 1 }}>End</button>
+          </div>
+          {count && <div style={{ color: C.dim, marginBottom: 12 }}>In {count.in} of {count.registered} registered · out {count.out}</div>}
+          <div aria-live="polite" style={{ background: band.colour, borderRadius: 12, padding: '14px 0', textAlign: 'center', fontSize: 48, fontWeight: 800, letterSpacing: 2 }}>{band.label}</div>
+          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
+            <button onClick={() => setMode('in')} style={{ ...bigButton, background: mode === 'in' ? modeBand('in').colour : C.card }}>IN</button>
+            <button onClick={() => setMode('out')} style={{ ...bigButton, background: mode === 'out' ? modeBand('out').colour : C.card }}>OUT</button>
+          </div>
+          {earlyOut && <p role="alert" style={{ color: '#ffb74d', fontWeight: 700 }}>This talk has not started. Did you mean IN?</p>}
+          {!camera && <button onClick={() => setCamera(true)} style={bigButton}>Scan a pass</button>}
+          {camera && !error && (
+            <div>
+              <video ref={videoRef} muted playsInline style={{ width: '100%', borderRadius: 12 }} />
+              <canvas ref={canvasRef} style={{ display: 'none' }} />
+              <button onClick={() => setCamera(false)} style={{ ...bigButton, background: C.card, marginTop: 8 }}>Close camera</button>
+            </div>
+          )}
+          {error && <p style={{ color: C.dim }}>The camera is not available here.</p>}
+          {last && (
+            <p role="status" style={{ fontWeight: 600, color: last.ok ? (last.warning ? '#ffb74d' : '#81c995') : '#f28b82' }}>
+              {last.ok ? `Recorded ${last.action.toUpperCase()}.` : last.text}{last.warning ? ` ${last.warning}` : ''}
+            </p>
+          )}
+        </>
+      )}
+    </Shell>
+  )
+}
