@@ -17,7 +17,7 @@ import { readCode, setEvent, enqueue, enqueueRating, enqueueMissed, saveServerRe
 // queued like a scan and may be sent before its check-in has synced: the server keeps it
 // queued here until the check-in is there. With no ratingTags in the event, nothing shows.
 //
-// A talk that has started has a "Missed a scan?" link: In or Out and an optional note, queued
+// A talk that is about to start (20 minutes before, as the server's window) or has started has a "Missed a scan?" link: In or Out and an optional note, queued
 // like a rating and sent with the next sync. The organisers accept or decline each report; until
 // then the talk says "Reported, waiting for the organisers". The link shows only when the event
 // has missed-scan reports on.
@@ -265,7 +265,7 @@ export default function Day() {
                 {openReports.filter((r) => r.session_key === s.key).map((r) => (
                   <div key={r.id} style={{ color: C.dim, fontSize: 14 }}>Reported {r.action === 'out' ? 'leaving' : 'arriving'}, waiting for the organisers</div>
                 ))}
-                {missedOn && s.kind !== 'break' && state !== 'upcoming' && (
+                {missedOn && s.kind !== 'break' && now >= Math.min(bounds(s, day.live?.[s.key]).start, s.starts_at) - 20 * 60_000 && (
                   <button onClick={() => setMissedFor(s.key)} style={linkButton}>Missed a scan?</button>
                 )}
                 {ratingTags && checkedIn.has(s.key) && (

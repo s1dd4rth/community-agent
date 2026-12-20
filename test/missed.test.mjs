@@ -295,3 +295,58 @@ test('listOpen counts every report against its denominator', async () => {
   assert.equal(l.reported, 2)
   assert.deepEqual(Object.keys(l.reports[0]).sort(), ['action', 'hall', 'id', 'note', 'reported_at', 'session_key', 'title'])
 })
+
+// ── atomic acceptance ────────────────────────────────────────────────────────
+test('two decides at once: one is first, one scan row', async () => {
+  await report(who(), [item('report-kkkk0001', 'm1')], { now })
+  const [a, b] = await Promise.all([1, 2].map(() => decide('report-kkkk0001', 'accepted', 'cli', { eventSlug: EVENT, now })))
+  assert.deepEqual([a.first, b.first].sort(), [false, true])
+  assert.equal((await rows('select * from talk_scans')).length, 1)
+})
+
+test('accept and decline at once: one wins, a scan only if accept won', async () => {
+  await report(who(), [item('report-kkkk0002', 'm1')], { now })
+  const [a, d] = await Promise.all([
+    decide('report-kkkk0002', 'accepted', 'cli', { eventSlug: EVENT, now }),
+    decide('report-kkkk0002', 'declined', 'cli', { eventSlug: EVENT, now }),
+  ])
+  assert.equal(a.decision, d.decision)
+  assert.equal([a, d].filter((x) => x.first).length, 1)
+  assert.equal((await rows('select * from talk_scans')).length, a.decision === 'accepted' ? 1 : 0)
+})
+
+test('a scan that arrives after the report leaves one in row when the report is accepted', async () => {
+  await report(who(), [item('report-kkkk0003', 'm1')], { now })
+  await pg.query(`insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via, note) values ('scan-late0001', $1, $2, 'main', 'm1', 'in', now(), 'pass', 'ok')`, [EVENT, reg.id])
+  const d = await decide('report-kkkk0003', 'accepted', 'cli', { eventSlug: EVENT, now })
+  assert.equal(d.first, true)
+  assert.equal((await rows(`select * from talk_scans where action = 'in'`)).length, 1)
+})
+
+test('an accepted decision whose scan was lost gets it back on the next decide', async () => {
+  await report(who(), [item('report-kkkk0004', 'm1')], { now })
+  await decide('report-kkkk0004', 'accepted', 'cli', { eventSlug: EVENT, now })
+  await pg.exec('delete from talk_scans')
+  const again = await decide('report-kkkk0004', 'declined', 'cli', { eventSlug: EVENT, now })
+  assert.equal(again.first, false)
+  assert.equal(again.decision, 'accepted')
+  assert.equal((await rows('select * from talk_scans')).length, 1)
+})
+
+test('accepting a report whose session is gone is refused and the report stays open', async () => {
+  await report(who(), [item('report-kkkk0005', 'm1')], { now })
+  await pg.exec(`delete from sessions where key = 'm1'`)
+  await assert.rejects(() => decide('report-kkkk0005', 'accepted', 'cli', { eventSlug: EVENT, now }), /no_session/)
+  const r = (await rows())[0]
+  assert.equal(r.decided_at, null)
+  assert.equal((await rows('select * from talk_scans')).length, 0)
+  const res = await call('POST', '/api/crew/missed', asLink(control), { id: 'report-kkkk0005', decision: 'accepted' })
+  assert.equal(res.status, 409)
+  assert.equal((await decide('report-kkkk0005', 'declined', 'cli', { eventSlug: EVENT, now })).first, true, 'declining still works')
+})
+
+test('a revoked control link is 401 on both missed routes', async () => {
+  await pg.query('update crew_links set revoked_at = now() where id = $1', [control.id])
+  assert.equal((await call('GET', '/api/crew/missed', asLink(control))).status, 401)
+  assert.equal((await call('POST', '/api/crew/missed', asLink(control), { id: 'x', decision: 'accepted' })).status, 401)
+})
