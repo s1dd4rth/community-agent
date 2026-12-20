@@ -111,7 +111,7 @@ test('the dry run for speakers prints N of M speakers with an email', async () =
   writeFileSync(join(dir, 'templates', 'talks.txt'), 'subject: Your talk\n\nHi {{first_name}}, {{session_title}}\n\n{{unsubscribe_url}}\n')
   const t = io()
   assert.equal(await main(sendArgs('talks', 'speakers'), t), 0, t.errors.join('\n'))
-  assert.ok(t.lines.includes('2 of 3 speakers with an email, on a confirmed session.'), t.lines.join('\n'))
+  assert.ok(t.lines.includes('2 addresses of 3 speakers on a confirmed session (1 with no email).'), t.lines.join('\n'))
 })
 
 test('--to speakers is refused when the speakers feature is off', async () => {
@@ -198,7 +198,7 @@ test('volunteer import mints a crew link for a hall volunteer and the welcome sh
   // The shipped template, read from the package.
   const t = io()
   assert.equal(await main(sendArgs('volunteer-welcome', 'volunteers'), t), 0, t.errors.join('\n'))
-  assert.ok(t.lines.some((l) => /^2 of 2 volunteers with an email\.$/.test(l)), t.lines.join('\n'))
+  assert.ok(t.lines.some((l) => /^2 of 2 volunteers on file \(0 withdrawn, not sent\)\.$/.test(l)), t.lines.join('\n'))
   const body = preview('volunteer-welcome')
   const url = body.match(/https:\/\/example\.org\/crew\?t=([0-9a-f]{12}\.[0-9a-f]+)/)
   assert.ok(url, body)
@@ -229,4 +229,75 @@ test('people import refuses a kind it does not know and an event without crew', 
   const b = io()
   assert.equal(await main(importArgs(file), b), 1)
   assert.match(b.errors.join('\n'), /crew feature is off/)
+})
+
+const link = async (email) => (await pg.query('select crew_link_id from volunteers where email = $1', [email])).rows[0].crew_link_id
+
+test('a volunteer who moves hall gets a new link and the old one stays live', async () => {
+  await main(importArgs(csv('name,email,role,hall\nVera Menon,vera@example.org,usher,main\n'), '--commit'), io())
+  const old = await link('vera@example.org')
+  const moved = csv('name,email,role,hall\nVera Menon,vera@example.org,usher,lab\n')
+  const dry = io()
+  assert.equal(await main(importArgs(moved), dry), 0, dry.errors.join('\n'))
+  const said = dry.lines.join('\n')
+  assert.match(said, /would mint 1 crew links \(1 for moved volunteers\)/)
+  assert.ok(said.includes(`Vera Menon: hall main → lab. New link minted; the old link ${old} still works until you run \`community-agent crew revoke ${old}\`.`), said)
+  assert.doesNotMatch(said, /@/)
+  assert.equal(await link('vera@example.org'), old, 'dry run changes nothing')
+
+  const live = io()
+  assert.equal(await main(importArgs(moved, '--commit'), live), 0)
+  assert.match(live.lines.join('\n'), /minted 1 crew links \(1 for moved volunteers\)/)
+  const fresh = await link('vera@example.org')
+  assert.notEqual(fresh, old)
+  const links = (await pg.query('select id, scope, revoked_at from crew_links order by created_at, id')).rows
+  assert.equal(links.length, 2)
+  assert.ok(links.every((l) => l.revoked_at === null))
+  assert.equal(links.find((l) => l.id === fresh).scope, 'lab')
+})
+
+test('a link an organiser revoked is not re-minted on re-import', async () => {
+  const file = csv('name,email,role,hall\nVera Menon,vera@example.org,usher,main\n')
+  await main(importArgs(file, '--commit'), io())
+  const id = await link('vera@example.org')
+  await pg.query('update crew_links set revoked_at = now() where id = $1', [id])
+  const t = io()
+  assert.equal(await main(importArgs(file, '--commit'), t), 0)
+  assert.match(t.lines.join('\n'), /Vera Menon: link revoked by an organiser; not re-issued/)
+  assert.equal(await link('vera@example.org'), id)
+  assert.equal((await pg.query('select count(*)::int as n from crew_links')).rows[0].n, 1)
+})
+
+test('a blank hall changes nothing about a volunteer\'s link', async () => {
+  await main(importArgs(csv('name,email,role,hall\nVera Menon,vera@example.org,usher,main\n'), '--commit'), io())
+  const id = await link('vera@example.org')
+  await main(importArgs(csv('name,email,role,hall\nVera Menon,vera@example.org,usher,\n'), '--commit'), io())
+  assert.equal(await link('vera@example.org'), id)
+  assert.equal((await pg.query('select count(*)::int as n from crew_links where revoked_at is null')).rows[0].n, 1)
+})
+
+test('a withdrawn volunteer is not in the segment, and a re-import says it would re-confirm them', async () => {
+  const file = csv('name,email,role,hall\nVera Menon,vera@example.org,usher,\nWilson Das,wilson@example.org,usher,\n')
+  await main(importArgs(file, '--commit'), io())
+  await pg.query("update volunteers set status = 'withdrawn' where email = 'wilson@example.org'")
+  assert.deepEqual((await segment(SLUG, 'volunteers')).map((r) => r.email), ['vera@example.org'])
+
+  writeFileSync(join(dir, 'templates', 'v.txt'), 'subject: Hi\n\nHi {{first_name}}\n\n{{unsubscribe_url}}\n')
+  const send = io()
+  assert.equal(await main(sendArgs('v', 'volunteers'), send), 0, send.errors.join('\n'))
+  assert.ok(send.lines.includes('1 of 2 volunteers on file (1 withdrawn, not sent).'), send.lines.join('\n'))
+
+  const dry = io()
+  await main(importArgs(file), dry)
+  assert.match(dry.lines.join('\n'), /1 withdrawn volunteer would be re-confirmed/)
+  await main(importArgs(file, '--commit'), io())
+  assert.equal((await segment(SLUG, 'volunteers')).length, 2)
+})
+
+test('the dry run says how many already had this template', async () => {
+  await main(importArgs(csv('name,email,role,hall\nVera Menon,vera@example.org,usher,\n'), '--commit'), io())
+  await pg.query("insert into mail_sends (kind, recipient_key) values ($1, 'vera@example.org')", [`${SLUG}:volunteer-welcome`])
+  const t = io()
+  assert.equal(await main(sendArgs('volunteer-welcome', 'volunteers'), t), 0, t.errors.join('\n'))
+  assert.ok(t.lines.includes('1 already sent this template.'), t.lines.join('\n'))
 })

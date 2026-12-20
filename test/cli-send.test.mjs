@@ -478,7 +478,7 @@ test('m4: --send with a real provider refuses a localhost site.url or an example
 })
 
 // ── Task 9: speakers and volunteers as segments ─────────────────────────────
-test('--to speakers on a registration-only event: placeholders the segment cannot fill are refused before counting', async () => {
+test('a {{pass_url}} template sent to volunteers is refused before counting', async () => {
   writeFileSync(join(dir, 'templates', 'bad.txt'), 'subject: Hi\n\nPass: {{pass_url}}\n')
   await three()
   const t = io()

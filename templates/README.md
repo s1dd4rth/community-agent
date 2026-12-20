@@ -74,6 +74,14 @@ Every message also carries `List-Unsubscribe` headers, so mail clients show
 their own unsubscribe button; putting `{{unsubscribe_url}}` in the body as well
 is still the kind thing to do.
 
+## When what a person should get has changed
+
+The send-once ledger is keyed by template name and address. Anything per-person
+that changes after a send (a new crew link, a moved session) will NOT go out
+again under the same template name: the person is skipped as already sent. Copy
+the template to a new name, for example `volunteer-welcome-2`, and send that.
+The dry run says how many "already sent this template".
+
 ## The other templates here
 
 `registration.txt` (the registration confirmation) and `welcome.txt` (the

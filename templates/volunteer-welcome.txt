@@ -8,8 +8,7 @@ If you are looking after a hall, this is your crew link. Open it on your phone;
 it is yours alone, so please do not share it:
 {{crew_url}}
 
-If that line is empty, you have not been given a hall yet and nothing more is
-needed from you for now. We will tell you where to be.
+If that line is empty, your crew link will follow separately.
 
 Questions before the day: reply to this email.
 
