@@ -188,6 +188,48 @@ test('the hall session is the live one, else the next, else the last', async () 
   assert.equal((await (await call('GET', '/api/crew', hallA)).json()).current, 'm2')
 })
 
+test('the scan reply names the attendee and never an email', async () => {
+  await agenda([['m1', 'main', -5, 40]])
+  const text = await (await call('POST', '/api/crew/scan', hallA, { pass: passOf(reg), action: 'in', id: 'scan-000001' })).text()
+  assert.equal(JSON.parse(text).name, 'Asha Test')
+  assert.doesNotMatch(text, /@/)
+})
+
+test('a retry with the same id stores once and answers the same', async () => {
+  await agenda([['m1', 'main', -5, 40]])
+  const body = { pass: passOf(reg), action: 'in', id: 'scan-000001' }
+  const a = await (await call('POST', '/api/crew/scan', hallA, body)).json()
+  const b = await (await call('POST', '/api/crew/scan', hallA, body)).json()
+  assert.equal(a.session_key, b.session_key)
+  assert.equal((await pg.query('select count(*)::int as n from talk_scans')).rows[0].n, 1)
+})
+
+test('the warning follows where the scan was stored: OUT in the gap after a talk is fine, OUT before the first warns', async () => {
+  await agenda([['m1', 'main', -50, -5], ['m2', 'main', 40, 80]])
+  await call('POST', '/api/crew/live', hallA, { session: 'm1', action: 'start' })
+  await call('POST', '/api/crew/live', hallA, { session: 'm1', action: 'end' })
+  const gap = await (await call('POST', '/api/crew/scan', hallA, { pass: passOf(reg), action: 'out', id: 'scan-000001' })).json()
+  assert.equal(gap.session_key, 'm1')
+  assert.equal(gap.warning, null)
+  await pg.exec('delete from talk_scans; delete from session_live; delete from sessions')
+  await agenda([['m1', 'main', 5, 45]])
+  const early = await (await call('POST', '/api/crew/scan', hallA, { pass: passOf(reg), action: 'out', id: 'scan-000002' })).json()
+  assert.equal(early.warning, 'This talk has not started. Did you mean IN?')
+})
+
+test('a pass whose registration is not confirmed is 404', async () => {
+  await agenda([['m1', 'main', -5, 40]])
+  const cancelled = (await pg.query(`select id from registrations where status = 'cancelled'`)).rows[0]
+  assert.equal((await call('POST', '/api/crew/scan', hallA, { pass: passOf(cancelled), action: 'in', id: 'scan-000001' })).status, 404)
+})
+
+test('a hall link sees only its own hall\'s live stamps', async () => {
+  await agenda([['m1', 'main', -5, 40], ['l1', 'lab', -5, 40]])
+  await call('POST', '/api/crew/live', hallB, { session: 'l1', action: 'start' })
+  assert.deepEqual(Object.keys((await (await call('GET', '/api/crew', hallA)).json()).live), [])
+  assert.deepEqual(Object.keys((await (await call('GET', '/api/crew', control)).json()).live), ['l1'])
+})
+
 test('the crew app defaults to IN', () => {
   assert.equal(modeBand(undefined).mode, 'in')
   assert.equal(modeBand('in').label, 'IN')

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useQrCamera } from '../lib/useQrCamera.js'
 import { modeBand } from '../lib/crewMode.js'
+import { setScope, enqueue, pending, pendingCount, acknowledge, outcome } from '../lib/crewQueue.js'
 import { overrunning } from '../../lib/day.js'
 
 // The hall crew's screen, opened from a crew link (/crew?t=<id>.<sig>).
@@ -17,6 +18,7 @@ import { overrunning } from '../../lib/day.js'
 const C = { bg: '#0f1115', card: '#1a1d24', line: '#2a2f3a', text: '#f5f7fa', dim: '#9aa0a6', ok: '#1e8e3e', warn: '#b06000', bad: '#a50e0e', blue: '#4285f4' }
 const TOKEN_KEY = 'ca_crew_token'
 const REFRESH_MS = 15_000
+const RETRY_MS = 30_000
 const CONTROL_MS = 30_000
 const MIN = 60_000
 
@@ -46,6 +48,9 @@ export default function Crew() {
   const [camera, setCamera] = useState(false)
   const [last, setLast] = useState(null)
   const [now, setNow] = useState(Date.now())
+  const [waiting, setWaiting] = useState(0)
+  const [pressError, setPressError] = useState(false)
+  const sending = useRef(false)
   const lastCode = useRef({ code: '', at: 0 })
 
   const api = useCallback(async (path, body) => {
@@ -75,22 +80,62 @@ export default function Crew() {
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 10_000); return () => clearInterval(t) }, [])
 
   const press = async (session, action) => {
-    const { status } = await api('/api/crew/live', { session, action })
-    if (status === 200) load()
+    setPressError(false)
+    try {
+      const { status } = await api('/api/crew/live', { session, action })
+      if (status === 200) load()
+      else setPressError(true)
+    } catch { setPressError(true) }
   }
 
-  const onCode = useCallback(async (raw) => {
-    const prev = lastCode.current
-    if (raw === prev.code && Date.now() - prev.at < 4000) return
-    lastCode.current = { code: raw, at: Date.now() }
+  // Sends every queued scan, oldest first, each with its own id; one that cannot be sent stays queued.
+  const flush = useCallback(async () => {
+    if (sending.current) return
+    sending.current = true
     try {
-      const { status, json } = await api('/api/crew/scan', { pass: raw, action: mode, id: newId(), at: Date.now() })
-      setLast(status === 200 ? { ok: true, warning: json.warning, action: mode } : { ok: false, text: status === 404 ? 'That pass is for another event.' : 'That is not a pass. Try again.' })
-      if (status === 200) load()
-    } catch {
-      setLast({ ok: false, text: 'No signal. Hold the pass up again in a moment.' })
+      for (const item of pending()) {
+        let status
+        let json = {}
+        try { ({ status, json } = await api('/api/crew/scan', item)) } catch { break }
+        if (status === 401) { setLast({ ok: false, text: 'This link has been revoked. Ask the organisers for a new one.' }); break }
+        if (outcome(status) === 'retry') {
+          setLast({ ok: false, text: status >= 500 ? 'Server error, try again' : 'Not sent yet, it will retry.' })
+          break
+        }
+        acknowledge(item.id)
+        if (status === 200) {
+          setLast({ ok: true, warning: json.warning, action: item.action, name: json.name })
+          load()
+        } else {
+          setLast({ ok: false, text: 'That is not a pass. Try again.' })
+        }
+      }
+    } finally {
+      sending.current = false
+      setWaiting(pendingCount())
     }
-  }, [api, mode, load])
+  }, [api, load])
+
+  useEffect(() => {
+    if (!token) return undefined
+    setScope(token.split('.')[0])
+    setWaiting(pendingCount())
+    flush()
+    const t = setInterval(flush, RETRY_MS)
+    window.addEventListener('online', flush)
+    return () => { clearInterval(t); window.removeEventListener('online', flush) }
+  }, [token, flush])
+
+  const onCode = useCallback((raw) => {
+    const prev = lastCode.current
+    const dedupe = `${raw}|${mode}`
+    if (dedupe === prev.code && Date.now() - prev.at < 4000) return
+    lastCode.current = { code: dedupe, at: Date.now() }
+    // Written to this phone first; the same id goes out until the server answers for it.
+    enqueue({ id: newId(), pass: raw, action: mode, at: Date.now() })
+    setWaiting(pendingCount())
+    flush()
+  }, [mode, flush])
   const { videoRef, canvasRef, error } = useQrCamera(camera, onCode)
 
   if (!token) return <Shell><p>Open this from the link you were sent.</p></Shell>
@@ -168,9 +213,11 @@ export default function Crew() {
             </div>
           )}
           {error && <p style={{ color: C.dim }}>The camera is not available here.</p>}
+          {waiting > 0 && <p role="status" style={{ color: '#ffb74d', fontWeight: 600 }}>{waiting} waiting to send</p>}
+          {pressError && <p role="alert" style={{ color: '#f28b82', fontWeight: 700 }}>Not saved. Try again.</p>}
           {last && (
             <p role="status" style={{ fontWeight: 600, color: last.ok ? (last.warning ? '#ffb74d' : '#81c995') : '#f28b82' }}>
-              {last.ok ? `Recorded ${last.action.toUpperCase()}.` : last.text}{last.warning ? ` ${last.warning}` : ''}
+              {last.ok ? `${last.action.toUpperCase()} · ${last.name || 'recorded'}.` : last.text}{last.warning ? ` ${last.warning}` : ''}
             </p>
           )}
         </>
