@@ -104,6 +104,9 @@ The rules the code enforces, which you must not work around:
 - **No remote check-in.** Only a signed hall code from a poster is stored from an attendee's pass,
   and the day app has no manual hall picker. Do not add a way to check in from home. Only a crew
   link (server-set, one hall) can record a scan without a code.
+- **Crew phones never lose a scan.** They queue scans on the device and resend them with the same id
+  until the server acknowledges them, and a retried id is stored once. Do not treat a delayed scan as
+  missing; check again after the phone is back on the network.
 - **Crew mode.** A hall crew screen is in IN or OUT, shown as a full-width coloured band, and says
   so in words when OUT is selected before the session has started. Never describe it as a bug when
   a crew phone was in the wrong mode: the scan was stored and the report is the fix.
@@ -116,6 +119,7 @@ On the day, without asking, you may run `status`, `missed` (list only), `crew li
 `agenda import` and `people import` as dry runs, and read anything. You must ask a human before:
 
 - any `--commit` (show the dry run's counts first),
+- `crew add` (it mints a credential: anyone holding the link can scan for that hall),
 - `crew revoke` (it stops a hall manager's phone at once, mid-session),
 - `missed --accept` or `--decline`,
 - any `--send`, with the count and the preview, as below.

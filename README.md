@@ -157,7 +157,7 @@ hackathon only in this version.
 | `setup` | Create the tables the config's events need. |
 | `import` | Add buyers from a ticketing CSV. Dry run unless `--commit`. |
 | `agenda import` | Load halls, sessions and speakers from the config, a CSV or Sessionize. Dry run unless `--commit`. |
-| `posters` | Write one SVG per hall per IN and OUT, with the hall's QR, to print. |
+| `posters` | Write one SVG per hall per IN and OUT, with the hall's QR, to print. Reads halls from the database, so imported halls are included. |
 | `crew add`, `crew list`, `crew revoke` | Make, list and stop the links hall crews and control open. |
 | `people import` | Add volunteers from a CSV; a hall gets a crew link. Dry run unless `--commit`. |
 | `missed` | List the scans attendees say were missed; `--accept <id>` or `--decline <id>` decides one. |
@@ -692,8 +692,9 @@ community-agent posters --event riverside-conf-27 --out posters
 
 It writes `<hall>-in.svg` and `<hall>-out.svg`: the hall's name, IN or OUT in large type, and a QR
 that opens the day app at `/day?h=<signed code>`. The code is signed with `BADGE_SECRET`, so a
-poster cannot be invented for a hall that was never printed. It needs `site.url` and takes its
-halls from the config's agenda.
+poster cannot be invented for a hall that was never printed. It needs `site.url`. Halls come from
+the database (so halls from a CSV or Sessionize import are included, after `agenda import --commit`),
+or from the config's agenda when there is no database to read; file names are made safe.
 
 **3. Crew links.** A hall manager opens a link on their phone, with no login. `crew add` makes one
 and prints it once:
@@ -708,9 +709,10 @@ community-agent crew revoke <id>
 A hall link opens `/crew`: the hall's session, Start and End, and a scan mode (IN or OUT) shown as
 a full-width coloured band. A hall screen left in OUT before the talk has started says so in words
 before it records anything. Control sees every hall at once and which ones need a nudge. Revoking
-stops a link at once.
+stops a link at once. A crew phone keeps every scan it takes on the device and resends it with the
+same id until the server answers, so a dead spot in the hall loses nothing and a retry stores it once.
 
-**4. The day app.** An attendee opens `/day?r=<id>&s=<signature>`, the same two values as their pass link (the demo tour shows one), and the phone remembers them. It lists the
+**4. The day app.** An attendee opens the pass link from their email (or the QR) and taps "Talks and ratings" on it; the phone remembers the pass after that. It lists the
 agenda, scans a hall poster with the phone's camera, keeps every scan on the phone until it has
 reached the server (so a dead patch of wifi loses nothing), and shows the talks they have been to.
 A scan is always stored: early, late or between talks only changes the word shown, never whether
@@ -720,8 +722,14 @@ do from the crew screen.
 
 **5. Ratings.** After a talk they checked in to, the attendee gets a one-to-five star sheet with
 tags and an optional comment. A rating sent before its check-in has reached the server waits on the
-phone and is accepted when it has. The per-session summary (`summary()` in `lib/ratings.js`) puts
+phone and is accepted when it has. It waits only until the session has ended plus six hours; after that the
+phone drops it, and a missed-scan report is the way to get the attendance counted. The per-session summary (`summary()` in `lib/ratings.js`) puts
 the number of check-ins beside every mean: "4.2 from 31 of 58 who checked in".
+
+**How a scan finds its talk.** A scan is matched to a hall's talk by time. An IN after a talk's slot
+has ended goes to the next talk in that hall, not the one just finished. A talk the hall manager
+started late keeps its full length, so people arriving during the overrun still count for it. An OUT in
+the gap between two talks goes to the talk people are leaving. Whatever the match, the scan is stored.
 
 **6. Missed scans.** An attendee who was not scanned files a report from the day app. List them and decide each one
 by hand; there is no accept-all:

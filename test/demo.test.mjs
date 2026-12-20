@@ -152,3 +152,32 @@ test('a conference with no agenda of its own still gets the example day', async 
   assert.equal(got.event, 'bare-conf')
   assert.ok(got.n > 200)
 })
+
+test("the demo's 60 ratings come from many people, and the demo pass has one", async () => {
+  const { sql, c, slug } = await conference()
+  const [{ n }] = await sql`select count(distinct registration_id)::int as n from talk_ratings where event_slug = ${slug}`
+  assert.ok(n >= 30, `ratings from ${n} people`)
+  const [{ mine }] = await sql`select count(*)::int as mine from talk_ratings where event_slug = ${slug} and registration_id = ${c.pass.id}`
+  assert.ok(mine >= 1, 'the tour pass has a rating')
+})
+
+test("a user's own config never supplies the demo day's agenda or speakers", async () => {
+  const { execFileSync } = await import('node:child_process')
+  // An agenda with no sessions and a speaker with a real-looking address.
+  const script = `
+    process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({ timezone: 'Asia/Kolkata', site: { name: 'Mine', url: 'https://example.org' }, mail: { from: 'Mine <hello@example.org>', provider: 'console' },
+      events: [{ slug: 'my-conf', type: 'conference', title: 'My Conf', start: '2031-01-10',
+        agenda: { halls: [{ key: 'only', name: 'Only Hall' }], speakers: [{ key: 'real', name: 'Real Person', email: 'real.person@gmail.com' }], sessions: [] } }] })
+    const { startDemo, applyDemoEnv } = await import('./lib/demo.js')
+    applyDemoEnv()
+    const { sql, credentials } = await startDemo()
+    const emails = (await sql\`select email from speakers where email is not null\`).map((r) => r.email)
+    const [{ n }] = await sql\`select count(*)::int as n from talk_scans where event_slug = 'my-conf'\`
+    console.log(JSON.stringify({ event: credentials.conference?.event, n, emails }))
+    process.exit(0)`
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8', env: { ...process.env, COMMUNITY_CONFIG: '' } })
+  const got = JSON.parse(out.trim().split('\n').pop())
+  assert.equal(got.event, 'my-conf')
+  assert.ok(got.n > 200, 'scans seeded despite the empty agenda')
+  assert.ok(got.emails.length > 0 && got.emails.every((e) => e.endsWith('@example.org')), `only invented speakers: ${got.emails}`)
+})

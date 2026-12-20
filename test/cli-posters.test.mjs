@@ -4,6 +4,10 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { PGlite } from '@electric-sql/pglite'
+import { _setDbForTests, _resetForTests } from '../lib/db.js'
+import { ensureAgendaSchema } from '../lib/schema.js'
+import { upsertAgenda } from '../lib/agenda.js'
 import { main } from '../lib/cli/index.js'
 
 process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
@@ -38,4 +42,24 @@ test('posters refuses without a signing secret, and for an event with no halls',
   process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
   const b = io()
   assert.equal(await main(['posters', '--event', 'nope'], b), 2)
+})
+
+test('posters prints halls that exist only in the database, with safe file names', async () => {
+  process.env.BADGE_SECRET = 'test-badge-secret-long-enough'
+  const pg = new PGlite()
+  _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, x, i) => a + x + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await pg.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await pg.query(text, vals)).rows
+  })
+  try {
+    await ensureAgendaSchema()
+    await upsertAgenda('summit', { halls: [{ key: 'room/3 b', name: 'Room 3B' }], sessions: [] }, { source: 'sessionize' })
+    const i = io()
+    assert.equal(await main(['posters', '--event', 'summit', '--out', 'out'], i), 0, i.errors.join('\n'))
+    assert.deepEqual(readdirSync(join(i.cwd, 'out')).sort(), ['room_3_b-in.svg', 'room_3_b-out.svg'])
+    assert.match(readFileSync(join(i.cwd, 'out', 'room_3_b-in.svg'), 'utf8'), /Room 3B/)
+  } finally {
+    _resetForTests()
+  }
 })
