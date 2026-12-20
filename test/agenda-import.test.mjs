@@ -303,7 +303,7 @@ test('bad flags and a missing file are one readable line', async () => {
 })
 
 test('a speaker email typo is caught by the built-in check when no emailDomains is set', async () => {
-  writeFileSync(join(dir, 'typo.csv'), 'hall,date,start,end,title,speakers,speaker emails\nHall A,2027-03-14,09:00,09:30,Typo talk,Zed Park,zed@gmail.con\n')
+  writeFileSync(join(dir, 'typo.csv'), 'hall,date,start,end,title,speakers,speaker emails\nHall A,2027-03-14,09:00,09:30,Typo talk,Zed Park,zed@gmial.com\n')
   const r = await importCmd('csv', join(dir, 'typo.csv'))
-  assert.match(r.text, /zed@gmail\.con .*looks mistyped \(did you mean zed@gmail\.com\?\)/)
+  assert.match(r.text, /zed@gmial\.com .*looks mistyped \(did you mean zed@gmail\.com\?\)/)
 })
