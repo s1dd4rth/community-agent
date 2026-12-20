@@ -48,6 +48,7 @@ export default function Crew() {
   const [check, setCheck] = useState(null)
   const [missed, setMissed] = useState(null)
   const [deciding, setDeciding] = useState(null)
+  const [missedNote, setMissedNote] = useState('')
   const [mode, setMode] = useState('in')
   const [camera, setCamera] = useState(false)
   const [last, setLast] = useState(null)
@@ -101,10 +102,12 @@ export default function Crew() {
 
   const decideMissed = async (id, decision) => {
     setDeciding(id)
+    setMissedNote('')
     try {
       const { status, json } = await api('/api/crew/missed', { id, decision })
       if (status === 200) setMissed({ ok: true, open: json.open, reported: json.reported, reports: json.reports })
-    } catch { /* stays listed: press again */ } finally { setDeciding(null) }
+      else setMissedNote(status === 409 && json?.error === 'no_session' ? 'This talk is no longer on the agenda; decline it.' : 'Not saved. Try again.')
+    } catch { setMissedNote('Not saved. Try again.') } finally { setDeciding(null) }
   }
 
   // Sends every queued scan, oldest first, each with its own id; one that cannot be sent stays queued.
@@ -188,6 +191,7 @@ export default function Crew() {
           <section aria-label="Missed scans" style={{ marginTop: 20 }}>
             <h2 style={{ fontSize: 18, color: C.text }}>Missed scans: {missed.open} open of {missed.reported} reported</h2>
             {missed.reports.length === 0 && <p style={{ color: C.dim }}>Nothing waiting.</p>}
+            {missedNote && <p role="alert" style={{ color: '#f28b82', fontWeight: 700 }}>{missedNote}</p>}
             {missed.reports.map((r) => (
               <div key={r.id} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
                 <div style={{ fontWeight: 700 }}>{r.title}{r.hall ? ` · ${r.hall}` : ''}</div>
@@ -211,7 +215,7 @@ export default function Crew() {
   const started = Boolean(live?.started_at)
   const ended = Boolean(live?.ended_at)
   const count = session ? data.counts[session.key] : null
-  const over = session && overrunning(session, live, now)
+  const over = session && data.scansOn !== false && overrunning(session, live, now)
   const band = modeBand(mode)
   const earlyOut = mode === 'out' && session && !started
 
@@ -234,26 +238,31 @@ export default function Crew() {
               <button onClick={() => press(session.key, 'end')} style={{ ...bigButton, background: C.bad, marginTop: 8 }}>End now</button>
             </div>
           )}
-          <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
-            <button onClick={() => press(session.key, 'start')} disabled={started && !ended} style={{ ...bigButton, background: C.ok, opacity: started && !ended ? 0.4 : 1 }}>Start</button>
-            <button onClick={() => press(session.key, 'end')} disabled={!started || ended} style={{ ...bigButton, background: C.bad, opacity: !started || ended ? 0.4 : 1 }}>End</button>
-          </div>
-          {count && <div style={{ color: C.dim, marginBottom: 12 }}>In {count.in} of {count.registered} registered · out {count.out}</div>}
-          <div aria-live="polite" style={{ background: band.colour, borderRadius: 12, padding: '14px 0', textAlign: 'center', fontSize: 48, fontWeight: 800, letterSpacing: 2 }}>{band.label}</div>
-          <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
-            <button onClick={() => setMode('in')} style={{ ...bigButton, background: mode === 'in' ? modeBand('in').colour : C.card }}>IN</button>
-            <button onClick={() => setMode('out')} style={{ ...bigButton, background: mode === 'out' ? modeBand('out').colour : C.card }}>OUT</button>
-          </div>
-          {earlyOut && <p role="alert" style={{ color: '#ffb74d', fontWeight: 700 }}>This talk has not started. Did you mean IN?</p>}
-          {!camera && <button onClick={() => setCamera(true)} style={bigButton}>Scan a pass</button>}
-          {camera && !error && (
-            <div>
-              <video ref={videoRef} muted playsInline style={{ width: '100%', borderRadius: 12 }} />
-              <canvas ref={canvasRef} style={{ display: 'none' }} />
-              <button onClick={() => setCamera(false)} style={{ ...bigButton, background: C.card, marginTop: 8 }}>Close camera</button>
+          {data.scansOn === false && <p role="status" style={{ color: C.dim }}>Talk check-in is off for this event.</p>}
+          {data.scansOn !== false && (
+            <>
+            <div style={{ display: 'flex', gap: 10, marginBottom: 16 }}>
+              <button onClick={() => press(session.key, 'start')} disabled={started && !ended} style={{ ...bigButton, background: C.ok, opacity: started && !ended ? 0.4 : 1 }}>Start</button>
+              <button onClick={() => press(session.key, 'end')} disabled={!started || ended} style={{ ...bigButton, background: C.bad, opacity: !started || ended ? 0.4 : 1 }}>End</button>
             </div>
+            {count && <div style={{ color: C.dim, marginBottom: 12 }}>In {count.in} of {count.registered} registered · out {count.out}</div>}
+            <div aria-live="polite" style={{ background: band.colour, borderRadius: 12, padding: '14px 0', textAlign: 'center', fontSize: 48, fontWeight: 800, letterSpacing: 2 }}>{band.label}</div>
+            <div style={{ display: 'flex', gap: 10, margin: '10px 0' }}>
+              <button onClick={() => setMode('in')} style={{ ...bigButton, background: mode === 'in' ? modeBand('in').colour : C.card }}>IN</button>
+              <button onClick={() => setMode('out')} style={{ ...bigButton, background: mode === 'out' ? modeBand('out').colour : C.card }}>OUT</button>
+            </div>
+            {earlyOut && <p role="alert" style={{ color: '#ffb74d', fontWeight: 700 }}>This talk has not started. Did you mean IN?</p>}
+            {!camera && <button onClick={() => setCamera(true)} style={bigButton}>Scan a pass</button>}
+            {camera && !error && (
+              <div>
+                <video ref={videoRef} muted playsInline style={{ width: '100%', borderRadius: 12 }} />
+                <canvas ref={canvasRef} style={{ display: 'none' }} />
+                <button onClick={() => setCamera(false)} style={{ ...bigButton, background: C.card, marginTop: 8 }}>Close camera</button>
+              </div>
+            )}
+            {error && <p style={{ color: C.dim }}>The camera is not available here.</p>}
+            </>
           )}
-          {error && <p style={{ color: C.dim }}>The camera is not available here.</p>}
           {waiting > 0 && <p role="status" style={{ color: '#ffb74d', fontWeight: 600 }}>{waiting} waiting to send</p>}
           {pressError && <p role="alert" style={{ color: '#f28b82', fontWeight: 700 }}>Not saved. Try again.</p>}
           {last && (

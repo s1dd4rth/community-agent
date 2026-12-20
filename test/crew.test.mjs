@@ -24,6 +24,7 @@ const cfg = {
   events: [
     { slug: EVENT, type: 'conference', title: 'Example Conf', start: '2027-03-14' },
     { slug: OTHER, type: 'conference', title: 'Other Conf', start: '2027-05-14' },
+    { slug: 'quiet-conf-27', type: 'conference', title: 'Quiet Conf', start: '2027-06-14', modules: { talkCheckin: false, ratings: false, missedScans: false } },
   ],
 }
 process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(cfg)
@@ -276,4 +277,13 @@ test('crew add prints the link once; list hides it unless asked; revoke ends it'
     rmSync(dir, { recursive: true, force: true })
     if (saved !== undefined) process.env.DATABASE_URL = saved
   }
+})
+
+test('GET /api/crew says whether talk check-in is on', async () => {
+  const on = await (await call('GET', '/api/crew', hallA)).json()
+  assert.equal(on.scansOn, true)
+  const quiet = await createLink({ eventSlug: 'quiet-conf-27', role: 'control', label: 'Quiet control' })
+  const r = await call('GET', '/api/crew', quiet)
+  assert.equal(r.status, 200)
+  assert.equal((await r.json()).scansOn, false)
 })
