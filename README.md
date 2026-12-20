@@ -737,7 +737,7 @@ by hand; there is no accept-all:
 
 ```sh
 community-agent missed --event riverside-conf-27
-community-agent missed --event riverside-conf-27 --accept 12
+community-agent missed --event riverside-conf-27 --accept 3f6c9a2e-8b41-4d57-a0c3-5e7d1b9f2a64
 ```
 
 **7. Speakers and volunteers.** Speakers come with the agenda. Volunteers come from a CSV

@@ -409,3 +409,8 @@ New tables, all created by `community-agent setup` (or `npm run setup`) and only
 | `crew` | `crew_links`, `crew_log`, `volunteers` |
 
 `conference` events have all six on by default; any other event type has none until `modules` turns them on. Re-run setup after upgrading and after switching a feature on. There is nothing to backfill: a conference that already has registrations needs only its agenda (`community-agent agenda import`).
+
+Two things to do before the conference day goes live:
+
+- **A `conference` with `registration: false` and no `import` now fails config validation.** `talkCheckin` is on by default for a conference and it needs `registration` or `import` (there must be a list of people to check in). A Plan 1 conference that turned both off must either turn one back on (`modules: { registration: true }`, or `modules: { import: true }` if the list comes from a CSV), or switch the conference-day features off (`modules: { talkCheckin: false, ratings: false, missedScans: false }`).
+- **Run `setup` before you deploy.** The conference-day tables do not exist until `community-agent setup` has made them, so `/api/day` answers 500 on a conference whose database has not been through setup.
