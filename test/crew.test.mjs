@@ -287,3 +287,11 @@ test('GET /api/crew says whether talk check-in is on', async () => {
   assert.equal(r.status, 200)
   assert.equal((await r.json()).scansOn, false)
 })
+
+test('R30: a scan from a registration that is no longer confirmed is not counted in or out', async () => {
+  await agenda([['m1', 'main', -5, 40]])
+  await call('POST', '/api/crew/scan', hallA, { pass: passOf(reg), action: 'in', id: 'scan-000001' })
+  await pg.query(`update registrations set status = 'cancelled' where id = $1`, [reg.id])
+  const hall = await (await call('GET', '/api/crew', hallA)).json()
+  assert.deepEqual(hall.counts, { m1: { in: 0, out: 0, registered: 0 } })
+})

@@ -149,3 +149,13 @@ test('the pass page links to the day app only for a talkCheckin event', async ()
   const meetup = await (await call('GET', `/pass?r=${meetupReg.id}&s=${passSig(meetupReg.id)}`)).text()
   assert.doesNotMatch(meetup, /Talks and ratings/)
 })
+
+test('R30: a cancelled registration is 404 not_found on the day app, like a pass for another event', async () => {
+  await pg.query(`update registrations set status = 'cancelled' where id = $1`, [reg.id])
+  const day = await call('GET', '/api/day', { auth: bearer(reg) })
+  assert.equal(day.status, 404)
+  assert.equal((await day.json()).error, 'not_found')
+  const s = await call('POST', '/api/day/sync', { auth: bearer(reg), body: { scans: items(1) } })
+  assert.equal(s.status, 404)
+  assert.equal((await pg.query('select count(*)::int as n from talk_scans')).rows[0].n, 0)
+})
