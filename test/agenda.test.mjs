@@ -47,6 +47,8 @@ test('zonedInstant reads wall-clock time in the zone, across DST', () => {
   assert.equal(zonedInstant('2027-03-28', '02:30', 'Europe/London').toISOString(), '2027-03-28T01:30:00.000Z')
   // A time inside the gap resolves forward.
   assert.equal(zonedInstant('2027-03-28', '01:30', 'Europe/London').toISOString(), '2027-03-28T01:30:00.000Z')
+  // The hour that repeats in autumn takes the later occurrence (GMT).
+  assert.equal(zonedInstant('2027-10-31', '01:30', 'Europe/London').toISOString(), '2027-10-31T01:30:00.000Z')
   // Before and after the change keep their own offsets.
   assert.equal(zonedInstant('2027-03-27', '12:00', 'Europe/London').toISOString(), '2027-03-27T12:00:00.000Z')
   assert.equal(zonedInstant('2027-03-29', '12:00', 'Europe/London').toISOString(), '2027-03-29T11:00:00.000Z')
