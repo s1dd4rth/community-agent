@@ -74,8 +74,10 @@ test('an overrunning talk does not make the next talk\'s check-ins late', () => 
   const all = [A2, B2]
   // A2 overruns to 11:30 (never ended); B2 has not been started.
   const live = { a2: { started_at: A2.starts_at } }
-  const during = sessionAt(all, live, 'main', t('11:20'))
-  assert.deepEqual([during.session.key, during.note], ['a2', 'ok'])
+  const during = sessionAt(all, live, 'main', t('11:20'), 'in')
+  assert.deepEqual([during.session.key, during.note], ['b2', 'ok'])
+  const out = sessionAt(all, live, 'main', t('11:20'), 'out')
+  assert.deepEqual([out.session.key, out.note], ['a2', 'ok'])
   // Once B2 is started, the later one that is live wins.
   const both = { a2: { started_at: A2.starts_at }, b2: { started_at: t('11:25') } }
   const after = sessionAt(all, both, 'main', t('11:30'))
@@ -83,6 +85,73 @@ test('an overrunning talk does not make the next talk\'s check-ins late', () => 
   // Overlap with neither live: the later-starting one wins.
   const plain = sessionAt([A2, s('x', 'main', '10:30', '11:30')], {}, 'main', t('10:45'))
   assert.equal(plain.session.key, 'x')
+})
+
+const at = (r) => [r.session?.key, r.note]
+
+test('window ends are inclusive, and back-to-back sessions meet at the boundary', () => {
+  assert.deepEqual(at(sessionAt(sessions, {}, 'main', A.ends_at, 'out')), ['a', 'ok'])
+  assert.deepEqual(at(sessionAt(sessions, {}, 'main', A.starts_at)), ['a', 'ok'])
+  const P = s('p', 'main', '10:00', '11:00')
+  const Q = s('q', 'main', '11:00', '12:00')
+  for (const action of ['in', 'out', undefined]) {
+    assert.deepEqual(at(sessionAt([P, Q], {}, 'main', t('11:00'), action)), ['q', 'ok'])
+  }
+  assert.deepEqual(at(sessionAt([P, Q], {}, 'main', t('11:00') - 1, 'out')), ['p', 'ok'])
+})
+
+test('a 20-minute gap: IN goes to the next talk early, OUT to the previous one late', () => {
+  const P = s('p', 'main', '10:00', '11:00')
+  const Q = s('q', 'main', '11:20', '12:00')
+  for (const ms of [1, 10 * MIN, 19 * MIN]) {
+    assert.deepEqual(at(sessionAt([P, Q], {}, 'main', P.ends_at + ms, 'in')), ['q', 'early'])
+    assert.deepEqual(at(sessionAt([P, Q], {}, 'main', P.ends_at + ms, 'out')), ['p', 'late'])
+    assert.deepEqual(at(sessionAt([P, Q], {}, 'main', P.ends_at + ms)), ['p', 'late'])
+  }
+})
+
+test('late holds at exactly +30 minutes, and it is between 1 ms after', () => {
+  assert.deepEqual(at(sessionAt(sessions, {}, 'main', A.ends_at + 30 * MIN, 'out')), ['a', 'late'])
+  assert.deepEqual(at(sessionAt(sessions, {}, 'main', A.ends_at + 30 * MIN + 1, 'out')), ['a', 'between'])
+})
+
+test('a session started early opens its window early', () => {
+  const live = { b: { started_at: B.starts_at - 15 * MIN } }
+  assert.deepEqual(at(sessionAt(sessions, live, 'main', B.starts_at - 10 * MIN, 'in')), ['b', 'ok'])
+  assert.equal(bounds(B, live.b).start, B.starts_at - 15 * MIN)
+})
+
+test('an overrun with a forgotten Start/End: IN after the scheduled end goes to the next talk', () => {
+  const P = s('p', 'main', '10:00', '11:00')
+  const Q = s('q', 'main', '11:00', '12:00')
+  const live = { p: { started_at: P.starts_at } } // never ended; Q never started
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:05'), 'in')), ['q', 'ok'])
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('10:50'), 'in')), ['p', 'ok'])
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:00'), 'in')), ['p', 'ok']) // at the scheduled end the live talk still keeps it
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:05'), 'out')), ['p', 'ok'])
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:05'))), ['p', 'ok'])
+  // A gap before the next talk: an IN inside its early window goes to it, early.
+  const R = s('r', 'main', '11:20', '12:00')
+  assert.deepEqual(at(sessionAt([P, R], live, 'main', t('11:05'), 'in')), ['r', 'early'])
+  assert.deepEqual(at(sessionAt([P, R], live, 'main', t('11:05'), 'out')), ['p', 'ok'])
+})
+
+test('a late sync answers the same as the scan did live', () => {
+  const P = s('p', 'main', '10:00', '11:00')
+  const Q = s('q', 'main', '11:00', '12:00')
+  const before = { p: { started_at: P.starts_at } }
+  const after = { p: { started_at: P.starts_at, ended_at: t('11:20') } }
+  for (const [ms, action] of [['11:05', 'in'], ['11:05', 'out'], ['10:50', 'in'], ['11:10', 'out']]) {
+    assert.deepEqual(at(sessionAt([P, Q], after, 'main', t(ms), action)), at(sessionAt([P, Q], before, 'main', t(ms), action)))
+  }
+})
+
+test('a session started after its cap ends at its start plus its scheduled length', () => {
+  const started = A.ends_at + (OVERRUN_MAX_MIN + 30) * MIN
+  const b = bounds(A, { started_at: started })
+  assert.equal(b.start, started)
+  assert.equal(b.end, started + (A.ends_at - A.starts_at))
+  assert.ok(b.end >= b.start)
 })
 
 test('a missing check-out closes at the next check-in elsewhere', () => {
