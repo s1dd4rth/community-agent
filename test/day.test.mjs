@@ -136,7 +136,16 @@ test('an overrun with a forgotten Start/End: IN after the scheduled end goes to 
   assert.deepEqual(at(sessionAt([P, R], live, 'main', t('11:05'), 'out')), ['p', 'ok'])
 })
 
-test('a late sync answers the same as the scan did live', () => {
+test('a talk that started late keeps IN scans for its full length (R16)', () => {
+  const P = s('p', 'main', '10:00', '11:00')
+  const Q = s('q', 'main', '11:00', '12:00')
+  const live = { p: { started_at: t('10:30') } } // Q not started
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:20'), 'in')), ['p', 'ok'])
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:30'), 'in')), ['p', 'ok'])
+  assert.deepEqual(at(sessionAt([P, Q], live, 'main', t('11:31'), 'in')), ['q', 'ok'])
+})
+
+test('a late sync answers the same when the End came after the scan', () => {
   const P = s('p', 'main', '10:00', '11:00')
   const Q = s('q', 'main', '11:00', '12:00')
   const before = { p: { started_at: P.starts_at } }
