@@ -51,6 +51,21 @@ export function enqueue(item) {
   return q
 }
 
+/**
+ * Queues a rating `{ session_key, stars, tags, comment, rated_at }` (`rated_at` in ms). One per talk:
+ * a newer rating for the same talk replaces the queued one.
+ */
+export function enqueueRating(r) {
+  const q = read('ratings', []).filter((x) => x.session_key !== r.session_key)
+  q.push({ session_key: r.session_key, stars: r.stars, tags: r.tags || [], comment: r.comment || '', rated_at: r.rated_at })
+  write('ratings', q)
+  return q
+}
+
+/** The last ratings the server gave for this pass, so they show offline. */
+export const saveServerRatings = (ratings) => write('server_ratings', ratings)
+export const loadServerRatings = () => read('server_ratings', [])
+
 /** What is waiting to be sent, in the shape the sync body takes. */
 export function pending() {
   return { scans: read('scans', []), ratings: read('ratings', []), missed: read('missed', []) }

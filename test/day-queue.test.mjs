@@ -52,7 +52,7 @@ test('a rating re-made after the one the server acknowledged stays queued', () =
     { session_key: 'b', stars: 5, rated_at: 100 },
     { session_key: 'c', stars: 3, rated_at: 100 },
   ]))
-  q.acknowledge({ ratings: [{ session_key: 'a', rated_at: 100 }, { session_key: 'b', rated_at: 100 }, 'c'] })
+  q.acknowledge({ ratings: [{ session_key: 'a', rated_at: 100 }, { session_key: 'b', rated_at: 100 }, { session_key: 'c', rated_at: null }] })
   assert.deepEqual(q.pending().ratings.map((r) => r.session_key), ['a'])
 })
 
@@ -62,4 +62,12 @@ test('a scan id fits what the server accepts, with and without crypto.randomUUID
   const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto')
   Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true })
   try { assert.match(q.newScanId(), ok) } finally { Object.defineProperty(globalThis, 'crypto', real) }
+})
+
+test('enqueueRating keeps one rating per talk, the newest', () => {
+  store.set('ca_day_conf-27_ratings', JSON.stringify([]))
+  q.enqueueRating({ session_key: 'a', stars: 3, tags: ['Clear'], comment: 'ok', rated_at: 100 })
+  q.enqueueRating({ session_key: 'b', stars: 5, rated_at: 110 })
+  q.enqueueRating({ session_key: 'a', stars: 4, tags: [], comment: '', rated_at: 200 })
+  assert.deepEqual(q.pending().ratings.map((r) => [r.session_key, r.stars, r.rated_at]), [['b', 5, 110], ['a', 4, 200]])
 })

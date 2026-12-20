@@ -45,7 +45,7 @@ before(async () => {
   await ensureForConfig(cfg)
 })
 beforeEach(async () => {
-  await pg.exec('delete from talk_scans; delete from session_live; delete from sessions; delete from halls; delete from registrations')
+  await pg.exec('truncate talk_ratings; delete from talk_scans; delete from session_live; delete from sessions; delete from halls; delete from registrations')
   await upsertAgenda(EVENT, agenda)
   reg = (await pg.query(`insert into registrations (email, name, event_slug) values ('a@example.org', 'Asha Test', $1) returning id`, [EVENT])).rows[0]
   meetupReg = (await pg.query(`insert into registrations (email, name, event_slug) values ('b@example.org', 'Bo Test', $1) returning id`, [MEETUP])).rows[0]
@@ -80,7 +80,7 @@ test('a phone with empty storage gets its history back', async () => {
   assert.equal(back.scans[0].action, 'in')
   const day = await (await call('GET', '/api/day', { auth: bearer(reg) })).json()
   assert.equal(day.scans.length, 3)
-  assert.deepEqual(day.event, { slug: EVENT, title: 'Example Conf', timezone: 'Asia/Kolkata' })
+  assert.deepEqual(day.event, { slug: EVENT, title: 'Example Conf', timezone: 'Asia/Kolkata', ratingTags: ['Clear', 'Good demo', 'Learned something', 'Too fast', 'Too basic', 'Too advanced'] })
   assert.deepEqual(day.halls.map((h) => h.key), ['main'])
   assert.equal(day.sessions[0].starts_at, T0)
   assert.equal(day.me.name, 'Asha Test')
@@ -94,7 +94,7 @@ test('ratings and missed reports are acknowledged and echoed; via and hall are n
     ratings: [{ session_key: 'a', stars: 5 }],
     missed: [{ id: 'missed-0001', session_key: 'a' }],
   })
-  assert.deepEqual(out.stored.ratings, ['a'])
+  assert.deepEqual(out.stored.ratings, [{ session_key: 'a', rated_at: null }], 'malformed (no rated_at) is dropped by key')
   assert.deepEqual(out.stored.missed, ['missed-0001'])
   assert.equal(out.results[0].note, 'unsigned')
   assert.equal((await pg.query('select count(*)::int as n from talk_scans')).rows[0].n, 0)

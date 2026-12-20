@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import QRCode from 'qrcode'
 import { useQrCamera } from '../lib/useQrCamera.js'
 import { bounds, attendance } from '../../lib/day.js'
-import { readCode, setEvent, enqueue, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, newScanId } from '../lib/dayQueue.js'
+import { readCode, setEvent, enqueue, enqueueRating, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, saveServerRatings, loadServerRatings, newScanId } from '../lib/dayQueue.js'
 
 // The attendee's day: the agenda by hall, their own check-ins, and one big
 // button that scans the poster at a hall door.
@@ -11,6 +11,11 @@ import { readCode, setEvent, enqueue, pending, pendingCount, acknowledge, merge,
 // scan is written to this phone first and sent when it can be; the server
 // replies with its whole list of this person's scans, and the screen shows the
 // two merged, so a phone that lost its storage still shows the day so far.
+//
+// A talk the person checked in to can be rated (stars, tags the event offers, a short
+// comment); the sheet opens after a check-out scan and from the talk's own row. A rating is
+// queued like a scan and may be sent before its check-in has synced: the server keeps it
+// queued here until the check-in is there. With no ratingTags in the event, nothing shows.
 //
 // There is no hall picker. Without a camera, or when it is denied, the person
 // shows their own pass QR and the hall crew scan it (the crew screen records it).
@@ -77,6 +82,8 @@ export default function Day() {
   const [camera, setCamera] = useState(false)
   const [result, setResult] = useState(null)
   const [passQr, setPassQr] = useState(null)
+  const [sheet, setSheet] = useState(null)
+  const [rated, setRated] = useState([])
   const [now, setNow] = useState(Date.now())
   const last = useRef({ raw: null, at: 0 })
   const busy = useRef(false)
@@ -88,6 +95,7 @@ export default function Day() {
   const refresh = useCallback(() => {
     setScans(merge(pending().scans, loadServerScans()))
     setWaiting(pendingCount())
+    setRated(loadServerRatings())
   }, [])
 
   // One sync: send what waits, clear what the server names, take its full list.
@@ -104,6 +112,7 @@ export default function Day() {
       const d = await r.json()
       acknowledge(d.stored)
       saveServerScans(d.scans)
+      if (d.ratings) saveServerRatings(d.ratings)
       setOnline(true)
       reply = d
     } catch {
@@ -126,6 +135,7 @@ export default function Day() {
       setEvent(d.event.slug)
       write(`ca_day_cache_${pass.r}`, d)
       saveServerScans(d.scans)
+      if (d.ratings) saveServerRatings(d.ratings)
       setDay(d)
       setOnline(true)
       await sync()
@@ -159,7 +169,17 @@ export default function Day() {
     setResult({ tone: 'warn', text: 'Saved on this phone. Sending…' })
     const d = await sync()
     const res = d?.results?.find((x) => x.id === id)
-    setResult(res ? say(res, dayRef.current, t, readCode(code).action) : { tone: 'warn', text: 'Saved on this phone. It will check in as soon as there is signal.' })
+    const action = readCode(code).action
+    setResult(res ? say(res, dayRef.current, t, action) : { tone: 'warn', text: 'Saved on this phone. It will check in as soon as there is signal.' })
+    // Leaving a talk is the moment to rate it.
+    if (action === 'out' && res?.session_key && dayRef.current?.event?.ratingTags) setSheet(res.session_key)
+  }, [sync, refresh])
+
+  const saveRating = useCallback((r) => {
+    enqueueRating({ ...r, rated_at: Date.now() })
+    setSheet(null)
+    refresh()
+    sync()
   }, [sync, refresh])
 
   const { videoRef, canvasRef, error } = useQrCamera(camera, onCode)
@@ -175,6 +195,10 @@ export default function Day() {
     scans.filter((s) => s.session_key).map((s) => ({ session_key: s.session_key, action: s.action, at: s.at })),
     day.sessions, day.live,
   )
+  const ratingTags = day.event.ratingTags
+  const checkedIn = new Set(scans.filter((s) => s.action === 'in' && s.session_key).map((s) => s.session_key))
+  const queuedRatings = pending().ratings
+  const ratingOf = (key) => queuedRatings.find((r) => r.session_key === key) || rated.find((r) => r.session_key === key) || null
   const attended = day.sessions.filter((s) => s.countable && mine[s.key])
 
   return (
@@ -216,15 +240,63 @@ export default function Day() {
                 <div style={{ color: C.dim, fontSize: 13 }}>{clock(s.starts_at, tz)}–{clock(s.ends_at, tz)} · {{ upcoming: 'Upcoming', live: 'Live now', ended: 'Ended' }[state]}</div>
                 <div style={{ fontWeight: 600 }}>{s.title}</div>
                 {m && <div style={{ color: '#7bd88f', fontSize: 14 }}>You checked in at {clock(m.in, tz)}</div>}
+                {ratingTags && checkedIn.has(s.key) && (
+                  <button onClick={() => setSheet(s.key)} style={linkButton}>
+                    {ratingOf(s.key) ? `Your rating: ${'★'.repeat(ratingOf(s.key).stars)} · change` : 'Rate this talk'}
+                  </button>
+                )}
               </div>
             )
           })}
         </section>
       ))}
+      {sheet && ratingTags && (
+        <RatingSheet
+          session={day.sessions.find((x) => x.key === sheet)}
+          tags={ratingTags}
+          initial={ratingOf(sheet)}
+          onSave={saveRating}
+          onClose={() => setSheet(null)}
+        />
+      )}
     </Shell>
   )
 }
 
+// The rating sheet: stars, the event's tag chips, an optional comment. Saving queues it on the phone.
+function RatingSheet({ session, tags, initial, onSave, onClose }) {
+  const [stars, setStars] = useState(initial?.stars || 0)
+  const [picked, setPicked] = useState(initial?.tags || [])
+  const [comment, setComment] = useState(initial?.comment || '')
+  if (!session) return null
+  const toggle = (t) => setPicked((p) => (p.includes(t) ? p.filter((x) => x !== t) : [...p, t]))
+  return (
+    <div role="dialog" aria-modal="true" aria-label={`Rate ${session.title}`} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,.6)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', zIndex: 10 }}>
+      <div style={{ background: C.card, width: '100%', maxWidth: 560, borderRadius: '16px 16px 0 0', padding: 16, maxHeight: '90vh', overflowY: 'auto' }}>
+        <h2 style={{ margin: '0 0 12px', fontSize: 18, color: C.text }}>How was {session.title}?</h2>
+        <div role="radiogroup" aria-label="Stars" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} role="radio" aria-checked={stars === n} aria-label={`${n} ${n === 1 ? 'star' : 'stars'}`} onClick={() => setStars(n)}
+              style={{ flex: 1, padding: '10px 0', fontSize: 28, background: 'transparent', border: `1px solid ${stars === n ? C.blue : C.line}`, borderRadius: 10, color: n <= stars ? '#fbbc04' : C.dim, cursor: 'pointer' }}>★</button>
+          ))}
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          {tags.map((t) => (
+            <button key={t} aria-pressed={picked.includes(t)} onClick={() => toggle(t)}
+              style={{ padding: '8px 12px', borderRadius: 999, border: `1px solid ${picked.includes(t) ? C.blue : C.line}`, background: picked.includes(t) ? C.blue : 'transparent', color: C.text, fontSize: 14, cursor: 'pointer' }}>{t}</button>
+          ))}
+        </div>
+        <textarea value={comment} maxLength={600} onChange={(e) => setComment(e.target.value)} placeholder="Anything to add? (optional)" aria-label="Comment" rows={3}
+          style={{ width: '100%', boxSizing: 'border-box', background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: 10, font: 'inherit' }} />
+        <div style={{ color: C.dim, fontSize: 12, textAlign: 'right' }}>{comment.length}/600</div>
+        <button disabled={!stars} onClick={() => onSave({ session_key: session.key, stars, tags: picked, comment })} style={{ ...bigButton, marginTop: 8, padding: '14px 16px', opacity: stars ? 1 : 0.5 }}>Send rating</button>
+        <button onClick={onClose} style={{ ...bigButton, marginTop: 8, padding: '12px 16px', background: 'transparent', border: `1px solid ${C.line}`, fontSize: 16 }}>Not now</button>
+      </div>
+    </div>
+  )
+}
+
+const linkButton = { marginTop: 4, padding: '6px 0', background: 'none', border: 0, color: C.blue, fontSize: 14, cursor: 'pointer' }
 const bigButton = { display: 'block', width: '100%', padding: '22px 16px', fontSize: 20, fontWeight: 700, color: '#fff', background: C.blue, border: 0, borderRadius: 14, cursor: 'pointer' }
 const card = { background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, margin: '16px 0' }
 
