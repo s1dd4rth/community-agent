@@ -136,11 +136,25 @@ export default {
         'A day on making things people keep.',
         'Most software is abandoned within a year of being finished. We will look at three things that were not, and ask what they had in common.',
       ],
-      agenda: [
-        { at: '09:30', title: 'Doors, and something to eat' },
-        { at: '10:00', title: 'The talks' },
-        { at: '16:00', title: 'Arguing about the talks' },
-      ],
+      // The day's halls and sessions, in the event's wall clock. (A plain list
+      // of { at, title } is the running order the event page prints instead;
+      // this block is what check-in to a talk reads. `key` defaults to
+      // <hall>-<YYYYMMDD>-<HHMM>; `kind` is talk | keynote | workshop | break;
+      // `countable: false` marks a warm-up that should not count as a talk.)
+      agenda: {
+        halls: [
+          { key: 'main', name: 'Main Hall', place: 'Ground floor' },
+          { key: 'studio', name: 'Studio', place: 'First floor' },
+        ],
+        sessions: [
+          { hall: 'main', start: '09:30', end: '10:00', title: 'Welcome', kind: 'keynote', countable: false },
+          { hall: 'main', start: '10:00', end: '10:45', title: 'Software people keep', speakers: ['c-speaker'] },
+          { hall: 'studio', start: '10:00', end: '10:45', title: 'Maintaining what you shipped', speakers: ['d-speaker'] },
+          { hall: 'main', start: '10:45', end: '11:15', title: 'Tea', kind: 'break' },
+          { hall: 'main', start: '15:00', end: '15:45', title: 'What the third rewrite taught us', speakers: ['e-speaker'] },
+          { hall: 'studio', start: '15:00', end: '16:30', title: 'Workshop: a repository that lasts', kind: 'workshop' },
+        ],
+      },
     },
     {
       // The hackathon. Everything below `before` is this event's own: its
