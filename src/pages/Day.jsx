@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import QRCode from 'qrcode'
 import { useQrCamera } from '../lib/useQrCamera.js'
 import { bounds, attendance } from '../../lib/day.js'
-import { setEvent, enqueue, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, newScanId } from '../lib/dayQueue.js'
+import { readCode, setEvent, enqueue, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, newScanId } from '../lib/dayQueue.js'
 
 // The attendee's day: the agenda by hall, their own check-ins, and one big
 // button that scans the poster at a hall door.
@@ -47,16 +47,18 @@ function sessionState(session, live, now) {
 }
 
 // The scan's outcome in words. Never an error: a scan is stored whatever the time.
-function say(res, day, at) {
+function say(res, day, at, action = 'in') {
   const session = day?.sessions.find((s) => s.key === res?.session_key)
   const title = session?.title || 'the talk'
-  const mins = session ? Math.round(Math.abs(session.starts_at - at) / 60_000) : 0
+  const verb = action === 'out' ? 'Checked out of' : 'Checked in to'
+  const mins = session ? Math.round(Math.abs(session.starts_at - at) / 60_000) : null
+  const span = (n, tail) => (n === null ? '' : n === 0 ? ' — right on time' : ` — ${n} ${n === 1 ? 'minute' : 'minutes'} ${tail}`)
   switch (res?.note) {
-    case 'ok': return { tone: 'ok', text: `Checked in to ${title}` }
-    case 'early': return { tone: 'ok', text: `Checked in to ${title} — ${mins} minutes early` }
-    case 'late': return { tone: 'ok', text: `Checked in to ${title} — ${mins} minutes after it started` }
+    case 'ok': return { tone: 'ok', text: `${verb} ${title}` }
+    case 'early': return { tone: 'ok', text: `${verb} ${title}${span(mins, 'early')}` }
+    case 'late': return { tone: 'ok', text: `${verb} ${title}${span(mins, 'after it started')}` }
     case 'between': return { tone: 'ok', text: `Saved. Nothing is on in that hall right now; closest is ${title}.` }
-    case 'clock': return { tone: 'ok', text: `Checked in to ${title}. Your phone's clock looks ahead, so the time was set by the server.` }
+    case 'clock': return { tone: 'ok', text: `${verb} ${title}. Your phone's clock looks ahead, so the time was set by the server.` }
     case 'no_session': return { tone: 'warn', text: 'Saved, but that hall has no talk on the agenda.' }
     case 'unknown_hall': case 'bad_code': case 'wrong_event': case 'unsigned':
       return { tone: 'bad', text: 'That is not a code for this event. Look for the hall poster by the door.' }
@@ -78,6 +80,7 @@ export default function Day() {
   const [now, setNow] = useState(Date.now())
   const last = useRef({ raw: null, at: 0 })
   const busy = useRef(false)
+  const again = useRef(false)
   const dayRef = useRef(day)
   dayRef.current = day
   const auth = useMemo(() => (pass ? { Authorization: `Bearer ${pass.r}.${pass.s}` } : null), [pass])
@@ -89,8 +92,11 @@ export default function Day() {
 
   // One sync: send what waits, clear what the server names, take its full list.
   const sync = useCallback(async () => {
-    if (!auth || busy.current) return null
+    if (!auth) return null
+    // Another sync is in flight and may have read the queue before this scan joined it: go again after.
+    if (busy.current) { again.current = true; return null }
     busy.current = true
+    let reply = null
     try {
       const body = pending()
       const r = await fetch('/api/day/sync', { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify(body) })
@@ -99,14 +105,15 @@ export default function Day() {
       acknowledge(d.stored)
       saveServerScans(d.scans)
       setOnline(true)
-      return d
+      reply = d
     } catch {
       setOnline(false)
-      return null
     } finally {
       busy.current = false
       refresh()
     }
+    if (again.current) { again.current = false; return (await sync()) || reply }
+    return reply
   }, [auth, refresh])
 
   const load = useCallback(async () => {
@@ -152,7 +159,7 @@ export default function Day() {
     setResult({ tone: 'warn', text: 'Saved on this phone. Sending…' })
     const d = await sync()
     const res = d?.results?.find((x) => x.id === id)
-    setResult(res ? say(res, dayRef.current, t) : { tone: 'warn', text: 'Saved on this phone. It will check in as soon as there is signal.' })
+    setResult(res ? say(res, dayRef.current, t, readCode(code).action) : { tone: 'warn', text: 'Saved on this phone. It will check in as soon as there is signal.' })
   }, [sync, refresh])
 
   const { videoRef, canvasRef, error } = useQrCamera(camera, onCode)

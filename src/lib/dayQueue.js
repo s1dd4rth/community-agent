@@ -66,10 +66,13 @@ export const pendingCount = () => {
 export function acknowledge(stored) {
   const done = (list) => new Set(list || [])
   const scans = done(stored?.scans)
-  const ratings = done(stored?.ratings)
+  // A rating leaves the queue only if the server has it at least as new as the phone's, so a
+  // re-rating made while the first was in flight stays queued. Task 6: the server should echo
+  // { session_key, rated_at }; while it echoes bare session keys, acknowledge by session_key.
+  const acked = new Map((stored?.ratings || []).map((r) => (typeof r === 'string' ? [r, null] : [r.session_key, r.rated_at ?? null])))
   const missed = done(stored?.missed)
   write('scans', read('scans', []).filter((s) => !scans.has(s.id)))
-  write('ratings', read('ratings', []).filter((r) => !ratings.has(r.session_key)))
+  write('ratings', read('ratings', []).filter((r) => !(acked.has(r.session_key) && (acked.get(r.session_key) === null || !(r.rated_at > acked.get(r.session_key))))))
   write('missed', read('missed', []).filter((m) => !missed.has(m.id)))
 }
 

@@ -46,6 +46,16 @@ test('merge keeps local scans the server has not seen and adds server scans the 
   assert.deepEqual(q.merge([], []), [])
 })
 
+test('a rating re-made after the one the server acknowledged stays queued', () => {
+  store.set('ca_day_conf-27_ratings', JSON.stringify([
+    { session_key: 'a', stars: 4, rated_at: 200 },
+    { session_key: 'b', stars: 5, rated_at: 100 },
+    { session_key: 'c', stars: 3, rated_at: 100 },
+  ]))
+  q.acknowledge({ ratings: [{ session_key: 'a', rated_at: 100 }, { session_key: 'b', rated_at: 100 }, 'c'] })
+  assert.deepEqual(q.pending().ratings.map((r) => r.session_key), ['a'])
+})
+
 test('a scan id fits what the server accepts, with and without crypto.randomUUID', () => {
   const ok = /^[\w-]{8,64}$/
   assert.match(q.newScanId(), ok)

@@ -100,6 +100,37 @@ test('ratings and missed reports are acknowledged and echoed; via and hall are n
   assert.equal((await pg.query('select count(*)::int as n from talk_scans')).rows[0].n, 0)
 })
 
+test('a signed code for hall A is stored as pass and hall A, whatever via and hall the item claims', async () => {
+  await pg.query("insert into halls (event_slug, key, name, position) values ($1, 'side', 'Side Hall', 1)", [EVENT])
+  await sync({ scans: [{ id: 'scan-claim-01', code: inCode, at: T0, via: 'crew', hall_key: 'side', hall: 'side' }] })
+  const rows = (await pg.query("select via, hall_key from talk_scans where id = 'scan-claim-01'")).rows
+  assert.deepEqual(rows, [{ via: 'pass', hall_key: 'main' }])
+})
+
+test('GET /api/day is 200 with speakers off, against a schema with no speakers tables', async () => {
+  const conf = { ...cfg, events: [{ ...cfg.events[0], slug: 'no-speakers-27', modules: { speakers: false } }] }
+  const saved = process.env.COMMUNITY_CONFIG_JSON
+  const pg2 = new PGlite()
+  const bind = (db) => _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, s, i) => a + s + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await db.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await db.query(text, vals)).rows
+  })
+  bind(pg2)
+  try {
+    process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(conf)
+    await ensureForConfig(conf)
+    assert.equal((await pg2.query("select to_regclass('speakers') as t")).rows[0].t, null)
+    const r = (await pg2.query("insert into registrations (email, name, event_slug) values ('c@example.org', 'Cy Test', 'no-speakers-27') returning id")).rows[0]
+    const res = await call('GET', '/api/day', { auth: bearer(r) })
+    assert.equal(res.status, 200)
+    assert.deepEqual((await res.json()).speakers, [])
+  } finally {
+    process.env.COMMUNITY_CONFIG_JSON = saved
+    bind(pg)
+  }
+})
+
 test('a bad pass signature is 401, a pass for a meetup without talkCheckin is 404', async () => {
   for (const auth of [undefined, 'Bearer nonsense', `Bearer ${reg.id}.0000000000000000`, `Bearer ${meetupReg.id}.0000000000000000`]) {
     const r = await call('GET', '/api/day', { auth })
