@@ -1,0 +1,194 @@
+// `community-agent agenda import`: config, CSV and Sessionize become halls,
+// sessions, speakers and links, with a dry run that writes nothing.
+import { test, before, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync, readFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { PGlite } from '@electric-sql/pglite'
+import { _setDbForTests } from '../lib/db.js'
+import { ensureForConfig } from '../lib/schema.js'
+import { listSpeakers } from '../lib/speakers.js'
+import { main } from '../lib/cli/index.js'
+
+const fixture = (name) => fileURLToPath(new URL(`./fixtures/agenda/${name}`, import.meta.url))
+const CONFIG = {
+  timezone: 'Asia/Kolkata',
+  site: { name: 'Example Community', url: 'https://example.org' },
+  mail: { from: 'Example <hello@example.org>', provider: 'console' },
+  events: [
+    { slug: 'example-conf-27', type: 'conference', title: 'Example Conf', start: '2027-03-14' },
+    { slug: 'small-meetup', type: 'meetup', title: 'Small Meetup', start: '2027-03-20', modules: { agenda: true },
+      agenda: { halls: [{ key: 'room', name: 'The Room' }], sessions: [{ hall: 'room', start: '18:00', end: '18:30', title: 'Lightning', speakers: ['asha'] }] } },
+  ],
+}
+
+let pg
+before(async () => {
+  pg = new PGlite()
+  _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, s, i) => a + s + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await pg.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await pg.query(text, vals)).rows
+  })
+  await ensureForConfig(CONFIG)
+})
+
+let dir
+let saved
+beforeEach(async () => {
+  saved = { json: process.env.COMMUNITY_CONFIG_JSON, db: process.env.DATABASE_URL }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(CONFIG)
+  delete process.env.DATABASE_URL
+  await pg.exec('delete from session_speakers; delete from speakers; delete from sessions; delete from halls')
+  dir = mkdtempSync(join(tmpdir(), 'community-agenda-'))
+})
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true })
+  for (const [k, v] of [['COMMUNITY_CONFIG_JSON', saved.json], ['DATABASE_URL', saved.db]]) {
+    if (v === undefined) delete process.env[k]
+    else process.env[k] = v
+  }
+})
+
+const io = () => { const lines = []; const errors = []; return { cwd: dir, lines, errors, out: (l) => lines.push(l), err: (l) => errors.push(l) } }
+const importCmd = async (from, file, ...extra) => {
+  const t = io()
+  const code = await main(['agenda', 'import', '--event', 'example-conf-27', '--from', from, ...(file ? ['--file', file] : []), ...extra], t)
+  return { code, text: t.lines.join('\n'), errors: t.errors.join('\n') }
+}
+const count = async (table) => (await pg.query(`select count(*)::int n from ${table}`)).rows[0].n
+const sz = fixture('sessionize-all.json')
+
+test('sessionize import makes one speaker for two sessions', async () => {
+  const r = await importCmd('sessionize', sz, '--commit')
+  assert.equal(r.code, 0, r.errors)
+  assert.equal(await count('sessions'), 6)
+  assert.equal(await count('speakers'), 3)
+  const meera = (await pg.query(`select session_key from session_speakers where speaker_key = 'sz-aaaa1111-0000-4000-8000-000000000001' order by 1`)).rows
+  assert.deepEqual(meera.map((x) => x.session_key), ['sz-101', 'sz-103'])
+  assert.equal((await pg.query(`select count(*)::int n from speakers where name = 'Meera Iyer'`)).rows[0].n, 1)
+  // Wall clock in the event's zone: 09:30 in Kolkata is 04:00Z. A service session is a break.
+  const rows = (await pg.query(`select key, starts_at, kind, countable, source, external_id from sessions order by key`)).rows
+  assert.equal(new Date(rows[0].starts_at).toISOString(), '2027-03-14T04:00:00.000Z')
+  assert.deepEqual(rows.filter((s) => s.kind === 'break').map((s) => [s.key, s.countable]), [['sz-104', false]])
+  assert.ok(rows.every((s) => s.source === 'sessionize'))
+  const listed = await listSpeakers('example-conf-27')
+  assert.deepEqual(listed.find((s) => s.name === 'Meera Iyer').sessions, ['sz-101', 'sz-103'])
+  assert.match(r.text, /1 unscheduled sessions skipped/)
+})
+
+test('a co-presented session links both speakers', async () => {
+  await importCmd('sessionize', sz, '--commit')
+  const panel = (await pg.query(`select speaker_key from session_speakers where session_key = 'sz-105' order by 1`)).rows
+  assert.deepEqual(panel.map((x) => x.speaker_key), ['sz-aaaa1111-0000-4000-8000-000000000002', 'sz-aaaa1111-0000-4000-8000-000000000003'])
+  assert.equal(await count('session_speakers'), 6)
+})
+
+test('a renamed room keeps its key', async () => {
+  await importCmd('sessionize', sz, '--commit')
+  const before = (await pg.query(`select key, hall_key from sessions order by key`)).rows
+  const renamed = JSON.parse(readFileSync(sz, 'utf8'))
+  renamed.rooms[0].name = 'Auditorium'
+  renamed.sessions[1].title = 'Shipping a small API, retitled'
+  writeFileSync(join(dir, 'renamed.json'), JSON.stringify(renamed))
+  const r = await importCmd('sessionize', join(dir, 'renamed.json'), '--commit')
+  assert.match(r.text, /halls: added 0 halls, updated 1/)
+  assert.match(r.text, /sessions: added 0 sessions, updated 1/)
+  assert.deepEqual((await pg.query(`select key, hall_key from sessions order by key`)).rows, before)
+  assert.equal((await pg.query(`select name from halls where key = 'room-11'`)).rows[0].name, 'Auditorium')
+  assert.equal(await count('halls'), 2)
+  assert.equal(await count('speakers'), 3)
+  assert.equal(await count('session_speakers'), 6)
+})
+
+test('the dry run writes nothing', async () => {
+  const r = await importCmd('sessionize', sz)
+  assert.equal(r.code, 0, r.errors)
+  assert.match(r.text, /would add 6 sessions/)
+  assert.match(r.text, /would add 3 speakers/)
+  assert.match(r.text, /Nothing was written/)
+  for (const t of ['halls', 'sessions', 'speakers', 'session_speakers']) assert.equal(await count(t), 0, t)
+  // And a dry run after a real one still writes nothing, and counts the change.
+  await importCmd('sessionize', sz, '--commit')
+  const again = await importCmd('sessionize', sz)
+  assert.match(again.text, /sessions: would add 0 sessions, update 0, 6 unchanged/)
+})
+
+test('a session dropped from a later Sessionize export is withdrawn, not deleted', async () => {
+  await importCmd('sessionize', sz, '--commit')
+  const fewer = JSON.parse(readFileSync(sz, 'utf8'))
+  fewer.sessions = fewer.sessions.filter((s) => s.id !== 106)
+  writeFileSync(join(dir, 'fewer.json'), JSON.stringify(fewer))
+  const r = await importCmd('sessionize', join(dir, 'fewer.json'), '--commit')
+  assert.match(r.text, /withdrew 1 \(sz-106\)/)
+  assert.equal((await pg.query(`select status from sessions where key = 'sz-106'`)).rows[0].status, 'withdrawn')
+})
+
+test('CSV with BOM, CRLF and "Hall A" vs "hall a" makes one hall', async () => {
+  const r = await importCmd('csv', fixture('agenda.csv'), '--commit')
+  assert.equal(r.code, 0, r.errors)
+  const halls = (await pg.query(`select key, name from halls order by key`)).rows
+  assert.deepEqual(halls, [{ key: 'hall-a', name: 'Hall A' }, { key: 'hall-b', name: 'Hall B' }])
+  const keys = (await pg.query(`select key, starts_at, source from sessions order by key`)).rows
+  assert.deepEqual(keys.map((k) => k.key), ['hall-a-20270314-0930', 'hall-a-20270314-1030', 'hall-a-20270314-1115', 'hall-b-20270314-1030', 'hall-b-20270314-1400'])
+  assert.ok(keys.every((k) => k.source === 'csv'))
+  // The row with end before start is reported and skipped.
+  assert.match(r.text, /row 5: end 11:00 is not after start 12:00/)
+  assert.match(r.text, /1 of 6 rows invalid/)
+})
+
+test('CSV speakers: a name is a slug, the same name is one person, a slug collision gets -2 and a warning', async () => {
+  const r = await importCmd('csv', fixture('agenda.csv'), '--commit')
+  const speakers = (await pg.query(`select key, name, email from speakers order by key`)).rows
+  assert.deepEqual(speakers.map((s) => s.key), ['asha-rao', 'ben-cole', 'dev-menon', 'priya-r', 'priya-r-2'])
+  assert.equal(speakers.find((s) => s.key === 'asha-rao').email, 'asha@example.org')
+  assert.equal(speakers.find((s) => s.key === 'ben-cole').email, 'ben@example.org')
+  const two = (await pg.query(`select speaker_key from session_speakers where session_key = 'hall-b-20270314-1400' order by 1`)).rows
+  assert.deepEqual(two.map((x) => x.speaker_key), ['priya-r', 'priya-r-2'])
+  assert.match(r.text, /warning: row 6: "Priya-R" has the same key as another speaker, so it is stored as priya-r-2/)
+})
+
+test('an email that fails checkEmail is reported, not imported', async () => {
+  const r = await importCmd('csv', fixture('agenda.csv'), '--commit')
+  assert.match(r.text, /warning: row 4: x@gmail\.con for Dev Menon looks mistyped \(did you mean x@gmail\.com\?\)/)
+  const dev = (await pg.query(`select email from speakers where key = 'dev-menon'`)).rows[0]
+  assert.equal(dev.email, null)
+})
+
+test('with speakers off, nothing about speakers is stored and the output says so', async () => {
+  const t = io()
+  const code = await main(['agenda', 'import', '--event', 'small-meetup', '--from', 'config', '--commit'], t)
+  assert.equal(code, 0, t.errors.join('\n'))
+  assert.match(t.lines.join('\n'), /speakers: not stored \(speakers is off\)/)
+  assert.equal(await count('sessions'), 1)
+  assert.equal(await count('speakers'), 0)
+  assert.equal(await count('session_speakers'), 0)
+})
+
+test('config import stores speaker links when speakers is on, and is a dry run by default', async () => {
+  const withSpeakers = { ...CONFIG, events: [{ ...CONFIG.events[0], agenda: {
+    halls: [{ key: 'main', name: 'Main Hall' }],
+    sessions: [{ hall: 'main', start: '10:00', end: '10:45', title: 'Talk', speakers: ['asha', 'ben'] }],
+  } }] }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(withSpeakers)
+  const dry = await importCmd('config')
+  assert.match(dry.text, /would add 1 sessions/)
+  assert.equal(await count('sessions'), 0)
+  const r = await importCmd('config', null, '--commit')
+  assert.equal(r.code, 0, r.errors)
+  assert.equal(await count('session_speakers'), 2)
+  assert.equal(await count('sessions'), 1)
+})
+
+test('bad flags and a missing file are one readable line', async () => {
+  const a = await importCmd('csv')
+  assert.equal(a.code, 2)
+  assert.match(a.errors, /--file is required with --from csv/)
+  const b = await importCmd('csv', join(dir, 'nope.csv'))
+  assert.equal(b.code, 1)
+  assert.match(b.errors, /No file at/)
+  const c = await importCmd('ical', 'x')
+  assert.equal(c.code, 2)
+})
