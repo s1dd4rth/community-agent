@@ -9,7 +9,7 @@ import { upsertAgenda } from '../lib/agenda.js'
 import { validate } from '../lib/config.js'
 import { listEvents } from '../lib/events.js'
 import { report, decide } from '../lib/missed.js'
-import { parseRule, evaluate } from '../lib/certificates/rules.js'
+import { parseRule, evaluate, explain } from '../lib/certificates/rules.js'
 import { eligible } from '../lib/certificates/eligible.js'
 
 const EVENT = 'example-conf-27'
@@ -170,14 +170,33 @@ test('an accepted missed report makes a person eligible; a declined one does not
 })
 
 test('talks are counted by the stored session key, not re-resolved from hall and time', async () => {
-  const ev = eventFor({ talks: 1 })
+  const ev = eventFor({ talks: 1, of: 'all' })
+  // Both scans fall inside t1's slot but are stored against the warm-up, which is not a talk.
   const id = await person('Stored Sam')
-  // Scanned at a time that falls in t3's slot, but stored against t1 (what the phone showed).
   await pg.query(
-    `insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('scan-stored1', $1, $2, 'main', 't1', 'in', $3, 'pass')`,
-    [EVENT, id, new Date(now - 110 * MIN)])
+    `insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('scan-stored1', $1, $2, 'main', 'warm', 'in', $3, 'pass')`,
+    [EVENT, id, new Date(now - 235 * MIN)])
+  // And a t1 scan stored at a time inside t2's slot still counts as t1.
+  const other = await person('Moved Mo')
+  await pg.query(
+    `insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('scan-stored2', $1, $2, 'main', 't1', 'in', $3, 'pass')`,
+    [EVENT, other, new Date(now - 175 * MIN)])
   const out = await eligible(EVENT, 'participation', { event: ev })
-  assert.equal(out.people[0].facts.talks, 1)
+  assert.equal(out.people.length, 0)
+  assert.deepEqual(out.reasons, { '0 of 3 talks': 1, '1 of 3 talks': 1 })
+})
+
+test('the reason names only what the rule asked for', () => {
+  const none = facts(false, 0)
+  assert.equal(explain(rule({ talks: 3 }), none), '0 of 3 talks')
+  assert.equal(explain(rule({ door: true }), none), 'no door check-in')
+  assert.equal(explain(rule({ anyOf: [{ door: true }, { talks: 3 }] }), none), 'no door check-in or talks')
+  assert.equal(explain(rule({ talks: 1, of: 'all' }), none), '0 of 3 talks')
+  assert.equal(explain(rule({ door: true }), facts(false, 2)), 'no door check-in')
+})
+
+test('a door check-in with no talks under allOf [door, talks 2] reads 0 of 2 talks', () => {
+  assert.equal(explain(rule({ allOf: [{ door: true }, { talks: 2 }] }), facts(true, 0)), '0 of 2 talks')
 })
 
 test('volunteers and speakers: every confirmed one, nobody withdrawn', async () => {
