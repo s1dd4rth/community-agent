@@ -21,18 +21,19 @@ const blind = new Set()
 const read = () => {
   const scope0 = scope
   if (failed.has(scope0) && !blind.has(scope0)) return [...(mirror[scope0] || [])]
-  try {
-    const raw = globalThis.localStorage.getItem(KEY())
-    const v = raw ? JSON.parse(raw) : []
-    const stored = Array.isArray(v) ? v : []
-    if (!blind.has(scope0)) return stored
-    blind.delete(scope0)
-    failed.delete(scope0)
-    const have = new Set(stored.map((s) => s.id))
-    const merged = [...stored, ...(mirror[scope0] || []).filter((s) => !have.has(s.id))]
-    write(merged)
-    return merged
-  } catch { failed.add(scope0); blind.add(scope0); return [...(mirror[scope0] || [])] }
+  let raw
+  try { raw = globalThis.localStorage.getItem(KEY()) } catch { failed.add(scope0); blind.add(scope0); return [...(mirror[scope0] || [])] }
+  // A value that was read but is not JSON is garbage: treat it as empty; the next write heals it.
+  let v = []
+  try { if (raw) v = JSON.parse(raw) } catch { /* corrupt: empty */ }
+  const stored = Array.isArray(v) ? v : []
+  if (!blind.has(scope0)) return stored
+  blind.delete(scope0)
+  failed.delete(scope0)
+  const have = new Set(stored.map((s) => s.id))
+  const merged = [...stored, ...(mirror[scope0] || []).filter((s) => !have.has(s.id))]
+  write(merged)
+  return merged
 }
 const write = (q) => {
   mirror[scope] = [...q]

@@ -81,8 +81,8 @@ test('with only setItem throwing, an acknowledged scan leaves the queue', () => 
 })
 
 test('one failed read does not overwrite scans already in storage', () => {
-  q.setScope('blip1')
-  q.enqueue({ id: 'scan-0001', pass: 'p', action: 'in', at: 1 })
+  q.setScope('blip2')
+  store.set('ca_crew_blip2_queue', JSON.stringify([{ id: 'scan-0001', pass: 'p', action: 'in', at: 1 }]))
   const real = globalThis.localStorage
   let once = true
   globalThis.localStorage = { ...real, getItem: (k) => { if (once) { once = false; throw new Error('blip') } return real.getItem(k) } }
@@ -90,4 +90,13 @@ test('one failed read does not overwrite scans already in storage', () => {
     q.enqueue({ id: 'scan-0002', pass: 'p', action: 'in', at: 2 })
     assert.deepEqual(q.pending().map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
   } finally { globalThis.localStorage = real }
+  assert.deepEqual(JSON.parse(store.get('ca_crew_blip2_queue')).map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+})
+
+test('corrupt JSON in storage is treated as empty and healed by the next write, not blind', () => {
+  q.setScope('junk2')
+  store.set('ca_crew_junk2_queue', '{not json')
+  assert.equal(q.pendingCount(), 0)
+  q.enqueue({ id: 'scan-0003', pass: 'p', action: 'in', at: 3 })
+  assert.deepEqual(JSON.parse(store.get('ca_crew_junk2_queue')).map((s) => s.id), ['scan-0003'])
 })

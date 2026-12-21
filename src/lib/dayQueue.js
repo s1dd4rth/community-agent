@@ -30,9 +30,16 @@ const fromMirror = (k, fallback) => (mirror.has(k) ? structuredClone(mirror.get(
 const read = (name, fallback) => {
   const k = key(name)
   if (failed.has(k) && !blind.has(k)) return fromMirror(k, fallback)
-  try {
-    const raw = globalThis.localStorage.getItem(k)
-    const stored = raw ? JSON.parse(raw) : fallback
+  let raw
+  try { raw = globalThis.localStorage.getItem(k) } catch {
+    failed.add(k)
+    blind.add(k)
+    return fromMirror(k, fallback)
+  }
+  {
+    // A value that was read but is not JSON is garbage: treat it as empty; the next write heals it.
+    let stored = fallback
+    try { if (raw) stored = JSON.parse(raw) } catch { /* corrupt: empty */ }
     if (!blind.has(k)) return stored
     blind.delete(k)
     failed.delete(k)
@@ -41,10 +48,6 @@ const read = (name, fallback) => {
     const merged = [...stored, ...mirror.get(k).filter((x) => !seen.has(JSON.stringify(x)))]
     write(name, merged)
     return merged
-  } catch {
-    failed.add(k)
-    blind.add(k)
-    return fromMirror(k, fallback)
   }
 }
 const write = (name, value) => {

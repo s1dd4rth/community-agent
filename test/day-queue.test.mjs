@@ -130,13 +130,23 @@ test('items queued under the empty event move to the real event when setEvent ru
 })
 
 test('one failed read does not overwrite scans already in storage', () => {
-  q.enqueue({ id: 'scan-0001', code: 'CA1.conf-27.main.in.abc', at: 1 })
+  // Written by an earlier page load or another tab: this module's mirror has never seen it.
+  q.setEvent('blip-ev')
+  store.set('ca_day_blip-ev_scans', JSON.stringify([{ id: 'scan-0001', code: 'CA1.blip-ev.main.in.abc', at: 1 }]))
   const real = globalThis.localStorage
   let once = true
   globalThis.localStorage = { ...real, getItem: (k) => { if (once) { once = false; throw new Error('blip') } return real.getItem(k) } }
   try {
-    q.enqueue({ id: 'scan-0002', code: 'CA1.conf-27.main.in.abc', at: 2 })
+    q.enqueue({ id: 'scan-0002', code: 'CA1.blip-ev.main.in.abc', at: 2 })
     assert.deepEqual(q.pending().scans.map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
   } finally { globalThis.localStorage = real }
-  assert.deepEqual(JSON.parse(store.get('ca_day_conf-27_scans')).map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+  assert.deepEqual(JSON.parse(store.get('ca_day_blip-ev_scans')).map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+})
+
+test('corrupt JSON in storage is treated as empty and healed by the next write, not blind', () => {
+  q.setEvent('junk-ev')
+  store.set('ca_day_junk-ev_scans', '{not json')
+  assert.equal(q.pendingCount(), 0)
+  q.enqueue({ id: 'scan-0003', code: 'CA1.junk-ev.main.in.abc', at: 3 })
+  assert.deepEqual(JSON.parse(store.get('ca_day_junk-ev_scans')).map((s) => s.id), ['scan-0003'])
 })
