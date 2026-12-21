@@ -19,7 +19,7 @@ const { ensureForConfig } = await import('../lib/schema.js')
 const { loadConfig } = await import('../lib/config.js')
 const { getEvent } = await import('../lib/events.js')
 const { buildReport, toMarkdown } = await import('../lib/report.js')
-const { feedbackKinds } = await import('../lib/feedback.js')
+const { feedbackKinds, summary: feedbackSummary } = await import('../lib/feedback.js')
 const { summary } = await import('../lib/ratings.js')
 const { main } = await import('../lib/cli/index.js')
 const { USAGE } = await import('../lib/cli/report.js')
@@ -238,6 +238,34 @@ test('feedback figures stay within their denominators', async () => {
   } finally {
     await sql`delete from feedback`
     await sql`delete from mail_sends`
+  }
+})
+
+test('the feedback section and the summary agree on a buyer with two passes', async () => {
+  const { sql } = demo
+  const fk = feedbackKinds(slug)
+  const ids = []
+  try {
+    for (const n of ['Duo One', 'Duo Two']) {
+      const [r] = await sql`insert into registrations (email, name, event_slug, status) values ('duo@example.org', ${n}, ${slug}, 'confirmed') returning id`
+      await sql`insert into checkins (registration_id, event_slug, desk) values (${r.id}, ${slug}, 'door')`
+      await sql`insert into feedback (event_slug, subject_key) values (${slug}, ${`reg:${r.id}`})`
+      ids.push(r.id)
+    }
+    await sql`insert into mail_sends (kind, recipient_key, provider_id) values (${fk.exact}, 'duo@example.org', 'f1')`
+    const s = await feedbackSummary({ eventSlug: slug })
+    assert.deepEqual([s.respondingInvited, s.invited], [1, 1], 'one address answered, of one invited')
+    const rows = section(await buildReport(slug), 'feedback').rows
+    const addrs = rows.find((r) => r.label === 'Responding addresses')
+    const passes = rows.find((r) => r.label === 'Responses from checked-in passes')
+    assert.deepEqual([addrs.value, addrs.of], [s.respondingInvited, s.invited])
+    assert.deepEqual([passes.value, passes.of], [s.doorResponses, s.checkedIn])
+    assert.deepEqual([passes.value, passes.of].map(Number).every((n) => n >= 0), true)
+    assert.equal(passes.value, 2)
+  } finally {
+    await sql`delete from feedback`
+    await sql`delete from mail_sends`
+    for (const i of ids) { await sql`delete from checkins where registration_id = ${i}`; await sql`delete from registrations where id = ${i}` }
   }
 })
 

@@ -156,6 +156,38 @@ test('the summary of a meetup reads responses of invited and of checked in', asy
   assert.deepEqual([d.responses, d.invited, d.checkedIn], [2, 2, 3])
 })
 
+test('a buyer with two passes: one invited address, two responses, and every figure is of its own population', async () => {
+  const a = await reg('buyer@example.org', 'Asha Rao')
+  const b = await reg('buyer@example.org', 'Bala Iyer')
+  const c = await reg('chitra@example.org', 'Chitra Nair')
+  for (const id of [a, b, c]) await checkIn(id)
+  await pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ('feedback:evening', 'buyer@example.org', 'p'), ('feedback:evening', 'chitra@example.org', 'p')")
+  await submit(`reg:${a}`, { ratings: { wifi: 4 }, eventSlug: 'evening' })
+  await submit(`reg:${b}`, { ratings: { wifi: 5 }, eventSlug: 'evening' })
+
+  const s = await summary({ eventSlug: 'evening' })
+  assert.equal(s.responses, 2)
+  assert.equal(s.invited, 2, 'addresses')
+  assert.equal(s.checkedIn, 3, 'passes')
+  assert.equal(s.respondingInvited, 1, 'two passes, one address: 1 of 1 invited, never 2 of 1')
+  assert.equal(s.doorResponses, 2, 'passes that answered, of passes checked in')
+  assert.ok(s.respondingInvited <= s.invited && s.doorResponses <= s.checkedIn)
+  assert.equal(s.responseRate, 50, 'responding addresses of invited addresses')
+  assert.equal(s.codeResponses, 0)
+})
+
+test('a hackathon participant-code response still counts, as its own figure', async () => {
+  await pg.query("insert into participants (event_slug, code, email, name) values ('hack-27', 'ABC123', 'p@example.org', 'Pat')")
+  await pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ('feedback:hack-27', 'p@example.org', 'p')")
+  await submit('ABC123', { ratings: { wifi: 3 }, eventSlug: 'hack-27' })
+  const s = await summary({ eventSlug: 'hack-27' })
+  assert.equal(s.responses, 1)
+  assert.equal(s.codeResponses, 1)
+  assert.equal(s.invited, 1)
+  assert.equal(s.respondingInvited, 1, 'the code resolves to the invited address')
+  assert.equal(s.doorResponses, 0, 'nobody checked in: 0 of the door, not a share of the invited')
+})
+
 test('questions come from the event config, and hackathon-only ones need teams', async () => {
   assert.deepEqual((await questions('asked')).ratings, [['talks', 'The talks']])
   assert.deepEqual((await questions('asked')).open, [['next', 'What next?']])

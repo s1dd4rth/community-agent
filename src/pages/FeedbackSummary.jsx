@@ -157,22 +157,27 @@ function FeedbackSummary({ event }) {
 
         <div style={card}>
           <div style={{ fontSize: 30, fontWeight: 700 }}>
-            {d.responses}
+            {d.respondingInvited}
             <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
-              {' '}of {d.invited} invited{d.responseRate !== null && ` · ${d.responseRate}%`}
+              {' '}of {d.invited} invited addresses{d.responseRate !== null && ` · ${d.responseRate}%`}
             </span>
           </div>
           <p style={note}>
-            {d.responses} of {d.invited} people who were asked. This denominator is the send
-            ledger — invitations that actually went out.
+            {d.respondingInvited} of {d.invited} addresses that were asked have answered. This
+            denominator is the send ledger — invitations that actually went out, one per address,
+            so a buyer with two passes counts once.
             {d.invited === 0 && ' Nothing has been sent yet, so there is no rate.'}
           </p>
-          {/* The door's count, beside the ledger's. null is "check-in was off",
-              which is not the same as nobody came. */}
+          {/* The door's count, beside the ledger's, in its own unit: passes. null
+              is "check-in was off", which is not the same as nobody came. */}
           <p style={note}>
             {d.checkedIn === null || d.checkedIn === undefined
               ? 'Not counted against check-in (check-in was off for this event).'
-              : `${d.responses} of ${d.checkedIn} people checked in at the door${d.checkedIn ? ` · ${Number(((d.responses / d.checkedIn) * 100).toFixed(1))}%` : ''}.`}
+              : `${d.doorResponses} of ${d.checkedIn} passes checked in at the door have answered${d.checkedIn ? ` · ${Number(((d.doorResponses / d.checkedIn) * 100).toFixed(1))}%` : ''}.`}
+          </p>
+          <p style={note}>
+            {d.responses} {d.responses === 1 ? 'response' : 'responses'} in all
+            {d.codeResponses ? `, ${d.codeResponses} of them filed under a participant code (no separate denominator: those people are among the invited addresses)` : ''}.
           </p>
           {few && (
             <p style={{ ...note, color: C.warn }}>

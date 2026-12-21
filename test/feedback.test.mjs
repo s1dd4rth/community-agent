@@ -49,11 +49,12 @@ test('the summary reports the response rate, not just the average', async () => 
     const text = strings.join('?')
     if (text.includes('from feedback')) {
       return Promise.resolve([
-        { role: 'participant', ratings: { wifi: 1 }, answers: { friction: 'wifi died' } },
-        { role: 'participant', ratings: { wifi: 5 }, answers: {} },
+        { role: 'participant', ratings: { wifi: 1 }, answers: { friction: 'wifi died' }, subject_key: 'reg:1', email: 'a0@example.org', door: true },
+        { role: 'participant', ratings: { wifi: 5 }, answers: {}, subject_key: 'reg:2', email: 'a1@example.org', door: true },
       ])
     }
-    if (text.includes('from mail_sends')) return Promise.resolve([{ n: 372 }])
+    // The invited addresses: 372 of them, the two responders among them.
+    if (text.includes('from mail_sends')) return Promise.resolve(Array.from({ length: 372 }, (_, i) => ({ k: `a${i}@example.org` })))
     return Promise.resolve([{ n: 300 }])
   })
   const s = await summary({ eventSlug: 'build-for-good-27' })
