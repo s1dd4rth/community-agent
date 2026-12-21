@@ -11,7 +11,7 @@ import { tmpdir, homedir } from 'node:os'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import { PGlite } from '@electric-sql/pglite'
-import { PDFDocument, StandardFonts, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
+import { PDFDocument, StandardFonts, PDFName, PDFDict, PDFRawStream, decodePDFRawStream } from 'pdf-lib'
 import fontkit from '@pdf-lib/fontkit'
 import { _setDbForTests } from '../lib/db.js'
 import { ensureForConfig } from '../lib/schema.js'
@@ -147,17 +147,74 @@ async function tamilFont() {
   return null
 }
 
-test('a Tamil name with the default font throws NeedsFont; with a fixture TTF it renders', async (t) => {
-  await assert.rejects(renderCertificate(args({ name: 'ஆஷா ராவ்' })), (e) => {
+const TAMIL = 'ஆஷா ராவ்'
+
+test('a Tamil name with the default font throws NeedsFont', async () => {
+  await assert.rejects(renderCertificate(args({ name: TAMIL })), (e) => {
     assert.ok(e instanceof NeedsFont)
-    assert.equal(e.personName, 'ஆஷா ராவ்')
+    assert.equal(e.personName, TAMIL)
     return true
   })
+})
+
+// Every font dictionary in the file, with its descriptor's embedded file stream if it has one.
+function fonts(doc) {
+  const out = []
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (!(obj instanceof PDFDict) || obj.get(PDFName.of('Type')) !== PDFName.of('Font')) continue
+    const descRef = obj.get(PDFName.of('FontDescriptor'))
+    const desc = descRef && doc.context.lookup(descRef, PDFDict)
+    out.push({
+      base: obj.get(PDFName.of('BaseFont'))?.toString(),
+      subtype: obj.get(PDFName.of('Subtype'))?.toString(),
+      embedded: Boolean(desc && (desc.get(PDFName.of('FontFile2')) || desc.get(PDFName.of('FontFile3')))),
+    })
+  }
+  return out
+}
+// The hex strings shown with Tj/TJ, in order.
+const shown = (text) => [...text.matchAll(/<([0-9A-F]+)>\s*Tj/g)].map((m) => m[1])
+
+test('with a TTF a Tamil name is really drawn: embedded font, selected, text shown', async (t) => {
   const font = await tamilFont()
   if (!font) return t.skip('no Tamil TTF found: set CA_TEST_TAMIL_FONT to a .ttf path to run the embedding half')
-  const pdf = await renderCertificate(args({ name: 'ஆஷா ராவ்', config: { kinds, font } }))
+  // The wording carries no {{name}}, so the only place the name can appear is its own line.
+  const bare = { participation: { ...kinds.participation, wording: 'took part in {{event_title}}.' } }
+  const pdf = await renderCertificate(args({ name: TAMIL, config: { kinds: bare, font } }))
   assert.equal(Buffer.from(pdf).subarray(0, 5).toString(), '%PDF-')
-  assert.equal((await PDFDocument.load(pdf)).getPageCount(), 1)
+  const doc = await PDFDocument.load(pdf)
+  assert.equal(doc.getPageCount(), 1)
+
+  const embedded = fonts(doc).filter((f) => f.embedded)
+  assert.ok(embedded.length >= 1, 'a font file is embedded')
+  assert.ok(embedded.every((f) => f.base), 'with a BaseFont')
+
+  const text = await stream(pdf)
+  const selected = [...text.matchAll(/\/(\S+) [\d.]+ Tf/g)].map((m) => m[1])
+  assert.ok(selected.length > 0, 'the content selects a font')
+  const res = doc.getPage(0).node.Resources().lookup(PDFName.of('Font'), PDFDict)
+  assert.ok(selected.every((n) => res.has(PDFName.of(n))), 'the selected font is one the page carries')
+  const ops = shown(text)
+  assert.ok(ops.length >= 9, `title, name, wording and six signatory lines are shown (${ops.length})`)
+
+  // The name's own glyphs are in the stream: a different Tamil name changes what is shown,
+  // and what it adds is a run of real glyphs, not an empty string.
+  const other = shown(await stream(await renderCertificate(args({ name: 'ராம் குமார்', config: { kinds: bare, font } }))))
+  const mine = ops.filter((h) => !other.includes(h))
+  assert.ok(mine.length >= 1 && mine.every((h) => h.length >= 8), 'the name is drawn with its own glyphs')
+})
+
+test('control characters in a name are normalised to spaces, never a crash', async () => {
+  const pdf = await renderCertificate(args({ name: '  Asha\n\tRao\u0007 ' }))
+  const text = await stream(pdf)
+  assert.ok(text.includes(hex('Asha Rao')), 'drawn as "Asha Rao"')
+})
+
+test('a certificate with no date renders, with the date empty', async () => {
+  const pdf = await renderCertificate(args({ date: undefined }))
+  const text = await stream(pdf)
+  assert.ok(!text.includes(hex('undefined')))
+  assert.ok(text.includes(hex('Asha Rao')))
 })
 
 // ── the route ──────────────────────────────────────────────────────────────
@@ -241,5 +298,31 @@ test('a bad signature is 404, not 401, and the body matches an unknown path', as
     const res = await ask(path)
     assert.equal(res.status, 404, path)
     assert.equal(JSON.stringify(await res.json()), want, path)
+  }
+})
+
+test('a Tamil-named eligible person gets the shared 404 with the default font', async () => {
+  const id = await reg(TAMIL); await door(id)
+  const want = JSON.stringify(await (await ask('/api/nothing-here')).json())
+  const res = await ask(link(`reg:${id}`))
+  assert.equal(res.status, 404)
+  assert.equal(JSON.stringify(await res.json()), want)
+})
+
+test('an event with certificates switched off is 404 for a correctly signed link', async () => {
+  const id = await reg('Asha Rao'); await door(id)
+  const path = link(`reg:${id}`)
+  assert.equal((await ask(path)).status, 200)
+  const saved = process.env.COMMUNITY_CONFIG_JSON
+  const off = cfg()
+  off.events[0].modules = { certificates: false }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(off)
+  try {
+    const want = JSON.stringify(await (await ask('/api/nothing-here')).json())
+    const res = await ask(path)
+    assert.equal(res.status, 404)
+    assert.equal(JSON.stringify(await res.json()), want)
+  } finally {
+    process.env.COMMUNITY_CONFIG_JSON = saved
   }
 })
