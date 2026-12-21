@@ -222,3 +222,15 @@ test('rated_at must be a whole number of milliseconds; comments are cut by chara
   await recordRatings(r, [rating({ comment: '😀'.repeat(700) })], { now: T0 + 60 * MIN })
   assert.equal(Array.from((await stored())[0].comment).length, 600)
 })
+
+test('summary leaves out the check-in and rating of an unconfirmed registration', async () => {
+  await sync({ scans: [checkIn()], ratings: [rating({ stars: 4 })] })
+  await pg.query("update registrations set status = 'pending' where id = $1", [regs[1].id])
+  await pg.query("insert into talk_scans (id, event_slug, registration_id, hall_key, session_key, action, scanned_at, via) values ('s-unconf-01', $1, $2, 'main', 'a', 'in', now(), 'pass')", [EVENT, regs[1].id])
+  await pg.query("insert into talk_ratings (event_slug, registration_id, session_key, stars, tags, rated_at) values ($1, $2, 'a', 1, '{Slow}', now())", [EVENT, regs[1].id])
+  const a = (await summary(EVENT)).find((s) => s.session_key === 'a')
+  assert.equal(a.checked_in, 1)
+  assert.equal(a.ratings, 1)
+  assert.equal(a.mean, 4)
+  assert.deepEqual(a.tags, { Clear: 1 })
+})
