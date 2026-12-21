@@ -63,6 +63,9 @@ unsubscribed are counted and never written to.
 | `{{session_title}}`, `{{session_time}}`, `{{hall_name}}` | speakers only: the speaker's session, its slot ("Saturday 14 March, 09:30–10:00", event timezone) and hall; two sessions give two lines, in start order |
 | `{{crew_url}}`        | volunteers only: their own crew link, empty if they have no hall                          |
 | `{{feedback_url}}`    | registration segments: the person's own signed feedback link (one per pass); needs feedback on for the event. The `feedback` template is recorded in the ledger as `feedback:<event>` |
+| `{{badge_url}}`       | the event's badge link for the segment: `events[i].badges.speaker` or `.volunteer` for those segments, else `.attendee`; refused when not set |
+| `{{album_url}}`       | the event's photos album, `events[i].album`; refused when not set |
+| `{{certificate_urls}}` | only for `community-agent certificates`, which sends the `certificate` and `certificate-volunteer` templates: one email per address, one link per pass |
 
 A segment that cannot fill a placeholder refuses the template in the dry run,
 naming it: registrations cannot fill the session ones or `{{crew_url}}`,
