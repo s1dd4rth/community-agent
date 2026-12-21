@@ -98,6 +98,16 @@ test('the checker catches a wrong flag, a wrong command, a wrong script and a bl
   assert.equal(check('`community-agent crew --help`').length, 0)
 })
 
+// README.md: only spans that START with `community-agent`, `npx community-agent` or `npm run` are
+// checked. The README also uses bare spans for config keys and flags in prose, which the
+// full-command rule would reject, so those are left alone.
+test('every command and flag the README writes in full exists', () => {
+  const text = readFileSync(join(root, 'README.md'), 'utf8')
+  const only = mentions(text).filter((sp) => /^(npx )?community-agent(\s|$)|^npm run /.test(sp))
+  assert.ok(only.length > 0)
+  assert.deepEqual(check(only.map((sp) => `\`${sp}\``).join('\n'), 'README.md'), [])
+})
+
 test('the usage map covers exactly the commands', () => {
   assert.deepEqual(Object.keys(COMMAND_USAGE).sort(), [...COMMAND_NAMES].sort())
 })

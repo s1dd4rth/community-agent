@@ -83,3 +83,33 @@ test('the Vercel entry with DEMO_MODE=1 uses the demo admin token and the consol
   assert.equal(seen.secret, DEMO_BADGE_SECRET)
   assert.ok(!seen.body.includes(REAL.ADMIN_TOKEN) && !seen.body.includes(REAL.BADGE_SECRET))
 })
+
+// /demo/report belongs to the demo. Without DEMO_MODE the route is not registered, so it must
+// answer exactly as any path that was never there. Run in a child process because DEMO_MODE is
+// read once, at import.
+test('without DEMO_MODE, /demo/report is answered as an unknown path is', async () => {
+  const script = `
+    delete process.env.DEMO_MODE
+    process.env.COMMUNITY_CONFIG = 'community.config.example.js'
+    const { handle } = await import('./lib/http/app.js')
+    const get = async (p) => { const r = await handle(new Request('http://x.test' + p)); return { status: r.status, body: await r.text() } }
+    console.log(JSON.stringify({ report: await get('/demo/report?event=x'), unknown: await get('/demo/nothing-here'), api: await get('/api/demo/report') }))
+    process.exit(0)`
+  const out = await new Promise((ok, fail) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { ...process.env, DEMO_MODE: '', DATABASE_URL: '', ADMIN_TOKEN: 'x', BADGE_SECRET: 'y' },
+    })
+    let o = ''
+    child.stdout.on('data', (d) => { o += d })
+    child.stderr.on('data', (d) => { o += d })
+    child.once('exit', () => ok(o))
+    child.once('error', fail)
+  })
+  const got = JSON.parse(out.trim().split('\n').pop())
+  // Outside /api an unknown GET is answered by the app shell (the app's own not-found screen), so
+  // "the same as an unknown path" is the whole claim: no report text, identical status and body.
+  assert.deepEqual(got.report, got.unknown)
+  assert.ok(!got.report.body.includes('Post-event report'))
+  assert.deepEqual(got.api, { status: 404, body: JSON.stringify({ ok: false, error: 'not_found' }) })
+})

@@ -224,3 +224,20 @@ test("the hackathon's door count agrees with its badge scans", async () => {
   assert.equal(doors, scans, 'one door check-in per participant who was scanned in')
   assert.ok(doors > 0 && doors < regs)
 })
+
+test('the tour pass has a talk it checked in to and has not rated, and the tour says where to rate', async () => {
+  const { sql, credentials } = await boot
+  const c = credentials.conference
+  const [{ n: rated }] = await sql`select count(*)::int as n from talk_ratings where event_slug = ${c.event}`
+  assert.equal(rated, 60, 'still 60 ratings in all')
+  const res = await handle(new Request('http://x.test/api/day', { headers: { authorization: `Bearer ${c.pass.token}` } }))
+  const day = await res.json()
+  const done = new Set(day.ratings.map((r) => r.session_key))
+  const countable = new Set(day.sessions.filter((x) => x.countable).map((x) => x.key))
+  const open = day.scans.filter((x) => x.action === 'in' && countable.has(x.session_key) && !done.has(x.session_key))
+  assert.ok(open.length > 0, 'a checked-in talk waiting for a rating')
+  assert.ok(day.ratings.length > 0, 'and some already rated')
+  const page = await (await handle(new Request('http://x.test/demo'))).text()
+  assert.match(page, /rate/i)
+  assert.match(page, /one talk is left to rate/)
+})

@@ -760,6 +760,7 @@ revokes or re-issues one. Then email either group, dry run first:
 ```sh
 community-agent people import --event riverside-conf-27 --kind volunteer --file volunteers.csv --commit
 community-agent send --event riverside-conf-27 --template speaker-welcome --to speakers
+community-agent send --event riverside-conf-27 --template volunteer-welcome --to volunteers --test you@example.org
 community-agent send --event riverside-conf-27 --template volunteer-welcome --to volunteers --send --confirm 25
 ```
 
