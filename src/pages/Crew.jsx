@@ -175,7 +175,8 @@ export default function Crew() {
     return (
       <Shell>
         <h1 style={{ fontSize: 22, color: C.text }}>{data.event.title}: halls to check</h1>
-        {rows.length === 0 && <p style={{ color: C.dim }}>Every hall is on track.</p>}
+        {data.scansOn === false && <p role="status" style={{ color: C.dim }}>Talk check-in is off for this event.</p>}
+        {data.scansOn !== false && rows.length === 0 && <p style={{ color: C.dim }}>Every hall is on track.</p>}
         {rows.map((r) => (
           <div key={r.hall.key} style={{ background: C.card, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14, marginBottom: 10 }}>
             <div style={{ fontSize: 18, fontWeight: 700 }}>{r.hall.name}</div>
