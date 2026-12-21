@@ -221,6 +221,21 @@ test('the dry run writes a sample PDF and one rendered email to .data/previews',
   assert.deepEqual(readdirSync(previews).sort(), ['summit-certificate-participation.pdf', 'summit-certificate-participation.txt'])
 })
 
+test('--sample writes a preview with a stand-in recipient, not a real address, name or link', async () => {
+  await door(await register('asha@example.org', 'Asha Rao'))
+  provider()
+  const elsewhere = join(dir, 'samples')
+  const t = io()
+  assert.equal(await main(args('--sample', elsewhere), t), 0, t.errors.join('\n'))
+  const email = readFileSync(join(elsewhere, 'summit-certificate-participation.txt'), 'utf8')
+  assert.match(email, /^To: sample@example\.org$/m)
+  assert.doesNotMatch(email, /asha/i)
+  assert.doesNotMatch(email, /u=reg/, 'no real person\'s certificate link')
+  assert.match(email, /not-a-real-link/)
+  assert.doesNotMatch(t.lines.join('\n'), /contains that one recipient's address/)
+  assert.ok(existsSync(join(elsewhere, 'summit-certificate-participation.pdf')))
+})
+
 test('wording the font cannot draw refuses the dry run and names the config path', async () => {
   await door(await register('asha@example.org', 'Asha Rao'))
   const cfg = structuredClone(CONFIG)
