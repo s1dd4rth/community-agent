@@ -5,7 +5,7 @@
 // invented; the addresses live at example.org.
 import { test, before, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync, readdirSync } from 'node:fs'
+import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync, readdirSync, copyFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
@@ -302,4 +302,99 @@ test('the sample PDF uses a stand-in name, not a real one', async () => {
   assert.equal(await main(args(), t), 0, t.errors.join('\n'))
   assert.match(t.lines.join('\n'), /a stand-in name/)
   assert.doesNotMatch(t.lines.join('\n'), /Asha/)
+})
+
+// ── top-ups: an address that already got an email and now holds more passes ──
+const ARIAL = '/System/Library/Fonts/Supplemental/Arial.ttf'
+const subjectsOf = (m) => urlsIn(m.text).map((l) => new URL(l).searchParams.get('u'))
+
+test('a pass that needed a font is emailed once the font is set: the address is topped up, not skipped', { skip: !existsSync(ARIAL) && 'no system TTF with Latin Extended' }, async () => {
+  const ok = await register('buyer@example.org', 'Asha Rao')
+  const polish = await register('buyer@example.org', 'Łukasz Nowak')
+  await door(ok); await door(polish)
+  const calls = provider()
+  const first = io()
+  assert.equal(await main(args('--send', '--confirm', '1'), first), 0, first.errors.join('\n'))
+  assert.deepEqual(subjectsOf(messages(calls)[0]), [`reg:${ok}`])
+
+  // The organiser sets the font, as the dry run told them to.
+  mkdirSync(join(dir, 'assets'))
+  copyFileSync(ARIAL, join(dir, 'assets', 'font.ttf'))
+  const cfg = structuredClone(CONFIG)
+  cfg.events[0].certificates.font = join(dir, 'assets', 'font.ttf')
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(cfg)
+
+  const dry = io()
+  assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+  const out = dry.lines.join('\n')
+  assert.match(out, /^1 will get /m)
+  assert.match(out, /^1 of them already got an email and now hold more passes: it is sent again, listing every pass, the new one marked\.$/m)
+  assert.doesNotMatch(out, /already sent this certificate/)
+
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '1'), t), 0, t.errors.join('\n'))
+  assert.equal(messages(calls).length, 2)
+  const topUp = messages(calls)[1]
+  assert.deepEqual(subjectsOf(topUp), [`reg:${ok}`, `reg:${polish}`], 'every current link')
+  assert.match(topUp.text, /Pass 1 of 2: https:/)
+  assert.match(topUp.text, /Pass 2 of 2 \(new\): https:/)
+  assert.doesNotMatch(topUp.text, /Pass 1 of 2 \(new\)/)
+
+  const again = io()
+  assert.equal(await main(args(), again), 0)
+  assert.match(again.lines.join('\n'), /^0 will get /m, 'nothing new now')
+})
+
+test('a pass that qualifies after the send (a late check-in) tops the address up', async () => {
+  const a = await register('buyer@example.org', 'Asha Rao')
+  const b = await register('buyer@example.org', 'Bala Iyer')
+  await door(a)
+  const calls = provider()
+  assert.equal(await main(args('--send', '--confirm', '1'), io()), 0)
+  assert.deepEqual(subjectsOf(messages(calls)[0]), [`reg:${a}`])
+
+  await door(b)
+  const dry = io()
+  assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+  assert.match(dry.lines.join('\n'), /^1 will get /m)
+  assert.match(dry.lines.join('\n'), /^1 of them already got an email and now hold more passes/m)
+  const stale = io()
+  assert.equal(await main(args('--send', '--confirm', '0'), stale), 1)
+  assert.match(stale.errors.join('\n'), /--confirm must be 1/)
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '1'), t), 0, t.errors.join('\n'))
+  assert.match(t.lines.join('\n'), /^Sent 1 of 1 via resend\. Failed 0\.$/m)
+  const topUp = messages(calls)[1]
+  assert.deepEqual(subjectsOf(topUp), [`reg:${a}`, `reg:${b}`])
+  assert.match(topUp.text, /Pass 2 of 2 \(new\):/)
+  const rows = (await pg.query('select recipient_key, subjects from mail_sends')).rows
+  assert.equal(rows.length, 1, 'still one ledger row per address')
+  assert.deepEqual(JSON.parse(rows[0].subjects).sort(), [`reg:${a}`, `reg:${b}`].sort())
+})
+
+test('a re-run with nothing new skips the address, whatever it holds', async () => {
+  const a = await register('buyer@example.org', 'Asha Rao')
+  const b = await register('buyer@example.org', 'Bala Iyer')
+  await door(a); await door(b)
+  const calls = provider()
+  assert.equal(await main(args('--send', '--confirm', '1'), io()), 0)
+  const again = io()
+  assert.equal(await main(args(), again), 0, again.errors.join('\n'))
+  assert.match(again.lines.join('\n'), /^0 will get /m)
+  assert.match(again.lines.join('\n'), /^1 address already sent this certificate\.$/m)
+  assert.doesNotMatch(again.lines.join('\n'), /now hold more passes/)
+  assert.equal(messages(calls).length, 1)
+})
+
+test('a pass that stops qualifying does not re-send; losing one while gaining another does', async () => {
+  const a = await register('buyer@example.org', 'Asha Rao')
+  const b = await register('buyer@example.org', 'Bala Iyer')
+  await door(a); await door(b)
+  const calls = provider()
+  assert.equal(await main(args('--send', '--confirm', '1'), io()), 0)
+  await pg.query("update registrations set status = 'cancelled' where id = $1", [b])
+  const dry = io()
+  assert.equal(await main(args(), dry), 0)
+  assert.match(dry.lines.join('\n'), /^0 will get /m)
+  assert.equal(messages(calls).length, 1)
 })

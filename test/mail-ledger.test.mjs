@@ -21,7 +21,7 @@ function ledgerDb() {
   const sql = (strings, ...vals) => {
     const q = strings.join('?').replace(/\s+/g, ' ').trim()
     if (/insert into mail_sends/i.test(q)) { rows.push({ kind: vals[0], key: vals[1], id: vals[2] }); return Promise.resolve([]) }
-    if (/select provider_id, sent_at from mail_sends/i.test(q)) {
+    if (/select provider_id, sent_at(, subjects)? from mail_sends/i.test(q)) {
       const hit = rows.find((r) => r.kind === vals[0] && r.key === vals[1])
       return Promise.resolve(hit ? [{ provider_id: hit.id, sent_at: new Date() }] : [])
     }

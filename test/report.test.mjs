@@ -271,3 +271,31 @@ test('a small hand-seeded event: every numeric row is within its denominator', a
     _setDbForTests(demo.sql)
   }
 })
+
+test('an address counts as sent only when every pass it qualifies with was mailed', async () => {
+  const { sql } = demo
+  const { eligible } = await import('../lib/certificates/eligible.js')
+  const kind = `certificate:${slug}:participation`
+  const ids = []
+  try {
+    for (const n of ['Duo One', 'Duo Two']) {
+      const [r] = await sql`insert into registrations (email, name, event_slug, status) values ('duo@example.org', ${n}, ${slug}, 'confirmed') returning id`
+      await sql`insert into checkins (registration_id, event_slug, desk) values (${r.id}, ${slug}, 'door')`
+      ids.push(r.id)
+    }
+    const mine = (await eligible(slug, 'participation', { event: getEvent(await loadConfig(), slug) })).people.filter((p) => p.email === 'duo@example.org').map((p) => p.subject)
+    assert.deepEqual(mine, ids.map((i) => `reg:${i}`), 'both passes qualify')
+    const sentRow = async () => section(await buildReport(slug), 'certificates').rows.find((r) => r.label === 'Participation: addresses sent')
+
+    const before = (await sentRow()).value
+    await sql`insert into mail_sends (kind, recipient_key, provider_id, subjects) values (${kind}, 'duo@example.org', 'p1', ${JSON.stringify([mine[0]])})`
+    assert.equal((await sentRow()).value, before, 'one of two passes mailed: not sent')
+    await sql`update mail_sends set subjects = ${JSON.stringify(mine)} where kind = ${kind}`
+    assert.equal((await sentRow()).value, before + 1, 'both mailed: sent')
+    await sql`update mail_sends set subjects = null where kind = ${kind}`
+    assert.equal((await sentRow()).value, before + 1, 'a row that recorded nothing is taken as complete')
+  } finally {
+    await sql`delete from mail_sends`
+    for (const i of ids) { await sql`delete from checkins where registration_id = ${i}`; await sql`delete from registrations where id = ${i}` }
+  }
+})
