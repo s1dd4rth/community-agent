@@ -158,18 +158,15 @@ function FeedbackSummary({ event }) {
         <div style={card}>
           <div style={{ fontSize: 30, fontWeight: 700 }}>
             {d.responses}
-            {d.responseRate !== null && (
-              <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
-                {' '}of {d.invited} · {d.responseRate}%
-              </span>
-            )}
+            <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
+              {' '}of {d.invited} invited{d.responseRate !== null && ` · ${d.responseRate}%`}
+            </span>
           </div>
-          {d.responseRate !== null && (
-            <p style={note}>
-              {d.responses} of {d.invited} people who were asked. This denominator is the send
-              ledger — invitations that actually went out.
-            </p>
-          )}
+          <p style={note}>
+            {d.responses} of {d.invited} people who were asked. This denominator is the send
+            ledger — invitations that actually went out.
+            {d.invited === 0 && ' Nothing has been sent yet, so there is no rate.'}
+          </p>
           {/* The door's count, beside the ledger's. null is "check-in was off",
               which is not the same as nobody came. */}
           <p style={note}>

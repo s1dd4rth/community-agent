@@ -160,7 +160,9 @@ test('questions come from the event config, and hackathon-only ones need teams',
   assert.deepEqual((await questions('asked')).ratings, [['talks', 'The talks']])
   assert.deepEqual((await questions('asked')).open, [['next', 'What next?']])
   const hack = (await questions('hack-27')).ratings.map(([k]) => k)
-  assert.ok(hack.includes('mentors') && hack.includes('judging'))
+  // Mentors follow teams; judging follows the judging module (off for hack-27).
+  assert.ok(hack.includes('mentors'))
+  assert.ok(!hack.includes('judging'), 'a hackathon with judging off is not asked about judging')
   const meet = (await questions('evening')).ratings.map(([k]) => k)
   assert.ok(!meet.includes('mentors') && !meet.includes('judging'))
   // A response to a question this event does not ask is dropped.
@@ -256,4 +258,17 @@ test('send refuses {{feedback_url}} where it cannot be filled', async () => {
   assert.match(t.errors.join('\n'), /feedback_url.*feedback is off/s)
   const sp = io()
   assert.equal(await main(['send', '--event', 'evening', '--template', 'bad', '--to', 'speakers'], sp), 1)
+})
+
+test('a template named anything that uses feedback_url is the feedback invitation', async () => {
+  writeFileSync(join(dir, 'templates', 'feedback-reminder.txt'), 'subject: Still time\n\nTell us: {{feedback_url}}\n')
+  const a = await reg('asha@example.org', 'Asha')
+  await checkIn(a)
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({ ...JSON.parse(CONFIG), mail: { from: 'Example <hello@send.example.org>', provider: 'resend', replyTo: 'hello@send.example.org' } })
+  process.env.RESEND_API_KEY = 're_test'
+  globalThis.fetch = async (url, init) => ({ status: 200, ok: true, headers: { get: () => null }, json: async () => ({ data: [].concat(JSON.parse(init.body)).map((_, i) => ({ id: `em_${i}` })) }), text: async () => '' })
+  const t = io()
+  assert.equal(await main(['send', '--event', 'evening', '--template', 'feedback-reminder', '--to', 'checked-in', '--send', '--confirm', '1'], t), 0, t.errors.join('\n'))
+  assert.deepEqual((await pg.query('select kind from mail_sends')).rows, [{ kind: 'feedback:evening' }])
+  assert.equal((await summary({ eventSlug: 'evening' })).invited, 1)
 })
