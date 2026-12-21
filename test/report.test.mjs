@@ -269,6 +269,28 @@ test('the feedback section and the summary agree on a buyer with two passes', as
   }
 })
 
+test('a rated warm-up is outside both halves of "Ratings with a comment"', async () => {
+  const { sql } = demo
+  const [pick] = await sql`
+    select session_key, count(*)::int as n from talk_ratings
+    where event_slug = ${slug} and comment is not null and btrim(comment) <> ''
+    group by session_key order by n desc, session_key limit 1`
+  assert.ok(pick, 'the demo has a commented rating')
+  const [before] = await sql`select countable from sessions where event_slug = ${slug} and key = ${pick.session_key}`
+  try {
+    await sql`update sessions set countable = false where event_slug = ${slug} and key = ${pick.session_key}` // now a warm-up
+    const [all] = await sql`select count(*)::int as n from talk_ratings where event_slug = ${slug} and comment is not null and btrim(comment) <> ''`
+    const rows = section(await buildReport(slug), 'ratings').rows
+    const counted = rows.find((r) => r.label === 'Ratings with a comment')
+    const ratedByTalk = rows.filter((r) => /: ratings$/.test(r.label)).reduce((a, r) => a + r.value, 0)
+    assert.equal(counted.of, ratedByTalk, 'the denominator is the ratings of countable talks')
+    assert.equal(counted.value, all.n - pick.n, 'comments on the warm-up are not counted')
+    assert.ok(counted.value <= counted.of)
+  } finally {
+    await sql`update sessions set countable = ${before.countable} where event_slug = ${slug} and key = ${pick.session_key}`
+  }
+})
+
 test('a small hand-seeded event: every numeric row is within its denominator', async () => {
   const config = await loadConfig()
   const pg = new PGlite()
