@@ -28,6 +28,8 @@ a clone. `--help` after any command prints its options.
 | `status [--event <slug>]` | Per-event figures, each with its total. | No |
 | `send --event <slug> --template <name> --to <segment>` | Emails one segment. Dry run unless `--send --confirm <N>`. | **Yes** |
 | `mail:test <address>` | One test message to one address. | Yes, to that address |
+| `certificates --event <slug> --kind <participation\|volunteer\|speaker>` | Emails each person their certificate links, one email per address. Dry run unless `--send --confirm <N>`. | **Yes** |
+| `report --event <slug> [--out <file.md>] [--json]` | The post-event report; every figure with its denominator. Read-only. | No |
 | `key:check` | Checks this machine's signing key matches the server's. | No |
 
 `npm run demo` starts a seeded, in-memory instance with every event in the
@@ -125,6 +127,39 @@ On the day, without asking, you may run `status`, `missed` (list only), `crew li
 - any `--send`, with the count and the preview, as below.
 
 If a human approved one of these, that covers that one action, not the next like it.
+
+## Certificates and the report
+
+- **`community-agent certificates` runs in the same order as `send`:** dry run, then `--test <address>`
+  to the person's own address, then `--send --confirm <N>` on their yes to that count. A person with
+  two passes gets one email listing both links.
+- **People whose name the PDF font cannot draw** (Tamil, Devanagari, emoji) are listed in the dry run
+  by registration id as `needs a font`, and are left out of the send. The fix is `certificates.font`
+  in the config (a TTF path), not a blank certificate. Never paste those names into chat.
+- **Certificate rules count talks, never minutes.** A rule satisfied by an accepted missed-scan
+  report counts; a declined one does not.
+- **`community-agent report` reads and counts; it sends nothing.** Every section states its source
+  and each figure its denominator. A feature that was off reads "Not collected (<feature> was off)",
+  never a zero. Run before the event it prints zeros with denominators and does not fail.
+- Skills and their order for the usual jobs are under "Skills" below.
+
+## Skills
+
+Five Claude Code skills in `.claude/skills/` walk the usual jobs as plain steps over the commands above:
+
+| Skill | Use it to |
+|---|---|
+| `.claude/skills/community-setup` | `init`, then `setup`, then `npm run demo`. |
+| `.claude/skills/import-attendees` | `import` dry run, show the counts, `--commit` on a yes. |
+| `.claude/skills/send-email` | Dry run, preview, `--test` to the person's own address, then `--send --confirm <N>`. |
+| `.claude/skills/run-the-day` | `agenda import`, `crew add` per hall, `status` hourly, `missed` review. |
+| `.claude/skills/close-out` | `missed`, then certificates, feedback and badge emails, then `report --out`. |
+
+Every skill says: never `--send` without a yes to the printed count; the test copy goes to the
+person's own address first; never paste attendee names or addresses into chat; quote denominators;
+report only what the command printed; never send WhatsApp or SMS to a contact list; never enter
+passwords or payment details for the person. `test/skills.test.mjs` fails if a skill or this file
+names a command, flag or script that does not exist, or names `--send` before any `--test`.
 
 ## Before you send anything to people
 

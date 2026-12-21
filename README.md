@@ -253,6 +253,16 @@ A provider whose key is missing is an error, never a quiet fall back to
 `console`: that would look exactly like a successful send. `mail:test` sends
 one message to check the setup end to end.
 
+## Using it with an agent
+
+Five Claude Code skills in [`.claude/skills/`](.claude/skills) drive the usual jobs through the CLI:
+`community-setup`, `import-attendees`, `send-email`, `run-the-day` and `close-out`. Open the repository
+in Claude Code and ask, for example, "close out riverside-conf-27". Each skill is a short list of
+commands, and each says never to send without your yes to the printed count, to send the test copy to
+your own address first, and never to message a contact list by WhatsApp or SMS. The rules an agent
+follows are in [`AGENTS.md`](AGENTS.md); `test/skills.test.mjs` fails if a skill names a command or flag
+that does not exist.
+
 ## Not in this version
 
 Said plainly, so nobody plans an event around something that is not here:
