@@ -315,7 +315,7 @@ shipped once.
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/judge` | a scorecard, filled in standing at a team's table |
 | `/print` | badges, table cards, role cards, certificates |
-| `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
+| `/feedback?k=reg:<id>&s=…` | what an attendee opens from the thank-you mail (a hackathon's `?c=<code>&s=…` links still work) |
 | `/feedback/summary` | what the answers say |
 | `/agenda`, `/faq`, … | whatever pages you wrote in `content.pages` |
 

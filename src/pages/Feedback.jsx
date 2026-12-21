@@ -38,7 +38,10 @@ const first = (name) => String(name || '').trim().split(/\s+/)[0]
 
 export default function Feedback() {
   const [params] = useSearchParams()
+  // A pass link carries `k` (reg:<id>); a hackathon participant link keeps `c`.
+  const pass = (params.get('k') || '').trim()
   const code = (params.get('c') || '').trim()
+  const query = pass ? `k=${encodeURIComponent(pass)}` : `c=${encodeURIComponent(code)}`
   const sig = (params.get('s') || '').trim()
 
   const [state, setState] = useState({ status: 'loading' })
@@ -49,7 +52,7 @@ export default function Feedback() {
   const [done, setDone] = useState(false)
 
   useEffect(() => {
-    if (!code || !sig) {
+    if ((!pass && !code) || !sig) {
       setState({
         status: 'dead',
         message: 'The link is incomplete — it was probably cut in half by the mail app. '
@@ -60,20 +63,20 @@ export default function Feedback() {
     let cancelled = false
     ;(async () => {
       try {
-        const r = await fetch(`/api/feedback?c=${encodeURIComponent(code)}&s=${encodeURIComponent(sig)}`)
+        const r = await fetch(`/api/feedback?${query}&s=${encodeURIComponent(sig)}`)
         const d = await r.json().catch(() => ({}))
         if (cancelled) return
         if (!r.ok || !d.ok) {
           setState({
             status: 'dead',
             message: r.status === 404
-              ? 'We cannot find that code. It may be from a different event.'
+              ? 'We cannot find that link. It may be from a different event, or feedback may not be open for it.'
               : 'That link is not valid. This is our fault rather than yours — '
                 + 'reply to the email you got it from and we will send a working one.',
           })
           return
         }
-        setState({ status: 'ready', questions: d.questions, who: { name: d.name }, answered: d.answered })
+        setState({ status: 'ready', questions: d.questions, who: { name: d.name }, answered: d.answered, eventTitle: d.eventTitle })
       } catch {
         if (!cancelled) {
           setState({ status: 'dead', message: 'Could not reach us just now. Try again in a minute.' })
@@ -81,7 +84,7 @@ export default function Feedback() {
       }
     })()
     return () => { cancelled = true }
-  }, [code, sig])
+  }, [pass, code, query, sig])
 
   const submit = useCallback(async () => {
     setSaving(true)
@@ -90,7 +93,7 @@ export default function Feedback() {
       const r = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code, sig, ratings, answers }),
+        body: JSON.stringify({ ...(pass ? { k: pass } : { code }), sig, ratings, answers }),
       })
       const d = await r.json().catch(() => ({}))
       // fetch does not throw on 4xx. Checking both is the difference between a
@@ -105,7 +108,7 @@ export default function Feedback() {
       setSaving(false)
       setError('That did not save. Your answers are still here — press Send again.')
     }
-  }, [code, sig, ratings, answers])
+  }, [pass, code, sig, ratings, answers])
 
   const page = (children) => (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.text }}>
@@ -142,17 +145,17 @@ export default function Feedback() {
     )
   }
 
-  const { questions, who, answered } = state
+  const { questions, who, answered, eventTitle } = state
 
   return page(
     <>
-      <h1 style={{ fontSize: 26, margin: '0 0 8px' }}>How was it?</h1>
+      <h1 style={{ fontSize: 26, margin: '0 0 8px' }}>{eventTitle ? `How was ${eventTitle}?` : 'How was it?'}</h1>
       <p style={{ color: C.dim, lineHeight: 1.6, margin: '0 0 6px' }}>
-        Six numbers and three boxes. Skip anything you like — a partial answer is worth far
+        A few quick questions. Skip anything you like — a partial answer is worth far
         more to us than none.
       </p>
       <p style={{ color: C.dim, fontSize: 13.5, margin: '0 0 24px' }}>
-        Answering as {who?.name || code}.
+        Answering as {who?.name || code || 'a guest'}.
         {answered && ' You have answered before; sending again replaces it.'}
       </p>
 

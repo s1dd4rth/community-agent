@@ -1,0 +1,10 @@
+subject: How was {{event_title}}?
+
+Hi {{first_name}},
+
+Thank you for being at {{event_title}}. A few quick questions, and
+anything you skip is fine. What you say here is what changes the next one.
+
+{{feedback_url}}
+
+To stop hearing from us: {{unsubscribe_url}}

@@ -8,11 +8,21 @@ process.env.BADGE_SECRET = 'feedback-test-secret-at-least-16'
 // can still point this somewhere else.
 process.env.COMMUNITY_CONFIG ||= 'community.config.example.js'
 const { linkFor, checkLink, submit, summary } = await import('../lib/feedback.js')
+const { signScoped } = await import('../lib/badges.js')
 
 test('a link authenticates without a login and cannot be forged', () => {
   const url = new URL(linkFor('https://x.org', 'T4G-0001'))
   assert.equal(checkLink(url.searchParams.get('c'), url.searchParams.get('s')), true)
   assert.equal(checkLink('T4G-0002', url.searchParams.get('s')), false)
+})
+
+test('a pass link is signed for feedback and for nothing else', () => {
+  const url = new URL(linkFor('https://x.org', 'reg:41'))
+  assert.equal(url.searchParams.get('k'), 'reg:41')
+  assert.equal(url.searchParams.get('s'), signScoped('feedback', 'reg:41'))
+  assert.equal(checkLink('reg:41', url.searchParams.get('s')), true)
+  assert.equal(checkLink('reg:42', url.searchParams.get('s')), false, 'a neighbouring pass cannot ride on it')
+  assert.equal(checkLink('reg:41', signScoped('badge', 'reg:41')), false, 'another scope is not accepted')
 })
 
 test('one bad field does not throw away the good answers', async () => {
@@ -35,12 +45,20 @@ test('one bad field does not throw away the good answers', async () => {
 test('the summary reports the response rate, not just the average', async () => {
   // An average over eleven per cent of the room is an anecdote wearing a
   // number's clothes, and this is exactly where that gets quoted for a year.
-  _setDbForTests(() => Promise.resolve([
-    { role: 'participant', ratings: { wifi: 1 }, answers: { friction: 'wifi died' } },
-    { role: 'participant', ratings: { wifi: 5 }, answers: {} },
-  ]))
-  const s = await summary({ population: 372, eventSlug: 'build-for-good-27' })
+  _setDbForTests((strings) => {
+    const text = strings.join('?')
+    if (text.includes('from feedback')) {
+      return Promise.resolve([
+        { role: 'participant', ratings: { wifi: 1 }, answers: { friction: 'wifi died' } },
+        { role: 'participant', ratings: { wifi: 5 }, answers: {} },
+      ])
+    }
+    if (text.includes('from mail_sends')) return Promise.resolve([{ n: 372 }])
+    return Promise.resolve([{ n: 300 }])
+  })
+  const s = await summary({ eventSlug: 'build-for-good-27' })
   assert.equal(s.responses, 2)
+  assert.equal(s.invited, 372)
   assert.equal(s.responseRate, 0.5)
   const wifi = s.ratings.find((r) => r.id === 'wifi')
   assert.equal(wifi.mean, 3)

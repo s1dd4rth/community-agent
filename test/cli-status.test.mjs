@@ -79,7 +79,7 @@ test('every count has its denominator', async () => {
   assert.match(out, /Registered 3 \(site 2, imported 1\)/)
   assert.match(out, /Checked in 1 of 3/)
   assert.match(out, /Sent 2 of 3 addresses "summit:reminder"/)
-  assert.doesNotMatch(out, /feedback|other:reminder/)
+  assert.doesNotMatch(out, /"feedback"|other:reminder/)
   assert.match(out, /confirmed registrations only/)
   assert.doesNotMatch(out, /Teams/)
   const h = io()

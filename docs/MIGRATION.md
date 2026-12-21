@@ -414,3 +414,13 @@ Two things to do before the conference day goes live:
 
 - **A `conference` with `registration: false` and no `import` now fails config validation.** `talkCheckin` is on by default for a conference and it needs `registration` or `import` (there must be a list of people to check in). A Plan 1 conference that turned both off must either turn one back on (`modules: { registration: true }`, or `modules: { import: true }` if the list comes from a CSV), or switch the conference-day features off (`modules: { talkCheckin: false, ratings: false, missedScans: false }`).
 - **Run `setup` before you deploy.** The conference-day tables do not exist until `community-agent setup` has made them, so `/api/day` answers 500 on a conference whose database has not been through setup.
+
+### Feedback for every event type (Plan 3)
+
+`feedback` is now pre-ticked for **all three event types** (meetup, conference, hackathon), and its requirement changed from `needs: ['teams']` to `needsAny: ['registration', 'import', 'teams']`. This reverses Plan 1's Ruling 11 and restores the spec's "every event type". It is keyed on the attendee's pass, not on a participant code: the link is `<site>/feedback?k=reg:<id>&s=<signature>`, signed with `signScoped('feedback', …)`, and the event comes from the registration, never from the URL. The old `?c=<code>&s=…` links keep working for hackathons.
+
+- **A meetup or conference with `registration: false`, no `import`, and no teams now fails config validation**, because feedback is on by default and has nobody to ask. Turn one of those back on, or switch feedback off (`modules: { feedback: false }`).
+- **Re-run setup** (`community-agent setup`) so the `feedback` table exists for events that did not have it.
+- **Send the invitation with `community-agent send --template feedback --to checked-in`** (a `feedback` template ships with the package; the placeholder is `{{feedback_url}}`, one link per pass). It is recorded in the send ledger as `feedback:<event>`, and `/feedback/summary` counts those as `invited`. A hackathon's old rows recorded as `feedback` (kind with no event) are no longer counted: re-record them as `feedback:<slug>` if you want the old rate.
+- **Questions** come from `events[i].feedback.questions` (`{ ratings: [[id, label]], open: [[id, label]] }`) when set; otherwise the defaults, with the hackathon-only ones (mentors, judging) shown only when `teams` is on.
+- The summary now reports `invited` (ledger) and `checkedIn` (door, confirmed registrations only; `null` when check-in is off) beside the responses. `population` and `unattributed` are gone from the old per-code ledger count.

@@ -70,7 +70,7 @@ test('a registration for an event that takes none is a 404, and no row is writte
   process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
     site: { name: 'Example Community', url: 'https://example.org' },
     events: [
-      { slug: 'closed-evening', title: 'Closed', start: '2027-05-01', modules: { registration: false, checkin: false } },
+      { slug: 'closed-evening', title: 'Closed', start: '2027-05-01', modules: { registration: false, checkin: false, feedback: false } },
       { slug: 'open-evening', title: 'Open', start: '2027-06-01' },
     ],
   })
@@ -117,7 +117,7 @@ test('I2: registration off: no form on the event page, and its POST is a 404 tha
     events: [
       { slug: 'paid-conf', type: 'conference', title: 'Paid Conf', start: '2027-05-01',
         registrationUrl: 'https://tickets.example.org/paid-conf', modules: { registration: false, import: true } },
-      { slug: 'closed-evening', title: 'Closed', start: '2027-05-02', modules: { registration: false, checkin: false } },
+      { slug: 'closed-evening', title: 'Closed', start: '2027-05-02', modules: { registration: false, checkin: false, feedback: false } },
       { slug: 'open-evening', title: 'Open', start: '2027-06-01' },
     ],
   })

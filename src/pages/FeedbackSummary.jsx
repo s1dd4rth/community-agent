@@ -160,23 +160,23 @@ function FeedbackSummary({ event }) {
             {d.responses}
             {d.responseRate !== null && (
               <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
-                {' '}of {d.population} · {d.responseRate}%
+                {' '}of {d.invited} · {d.responseRate}%
               </span>
             )}
           </div>
           {d.responseRate !== null && (
             <p style={note}>
-              {d.responses} of {d.population} people who were asked. The denominator is the send
-              ledger — invitations that actually went out, not everyone who attended.
+              {d.responses} of {d.invited} people who were asked. This denominator is the send
+              ledger — invitations that actually went out.
             </p>
           )}
-          {/* Invitations that went to somebody who is no participant of any
-              event: counted in nobody's rate, and said so rather than hidden. */}
-          {d.unattributed > 0 && (
-            <p style={note}>
-              {d.populationNote || `${d.unattributed} invitations could not be placed in any event's count.`}
-            </p>
-          )}
+          {/* The door's count, beside the ledger's. null is "check-in was off",
+              which is not the same as nobody came. */}
+          <p style={note}>
+            {d.checkedIn === null || d.checkedIn === undefined
+              ? 'Not counted against check-in (check-in was off for this event).'
+              : `${d.responses} of ${d.checkedIn} people checked in at the door${d.checkedIn ? ` · ${Number(((d.responses / d.checkedIn) * 100).toFixed(1))}%` : ''}.`}
+          </p>
           {few && (
             <p style={{ ...note, color: C.warn }}>
               Fewer than {TOO_FEW} responses. The averages are hidden on purpose — read the words
