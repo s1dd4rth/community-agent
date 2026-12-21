@@ -9,11 +9,11 @@ description: Import ticket buyers from a ticketing CSV export into an event as r
 2. `community-agent import --event riverside-conf-27 --csv export.csv --map ticket9` is a dry run and writes nothing.
 3. Show the person the counts and every warning the dry run printed, without pasting any names or addresses. Ask: "Add these N registrations?"
 4. Only after their yes: `community-agent import --event riverside-conf-27 --csv export.csv --map ticket9 --commit`.
-5. `community-agent status --event riverside-conf-27` and quote registered with its total.
+5. `community-agent status --event riverside-conf-27`, and quote registered with its total.
 
 ## Rules
 
-- Never `--send` without the person's yes to the count the command printed.
+- Never run a real send without the person's yes to the count the command printed.
 - Before any real send, the test copy goes to the person's own address.
 - Never paste attendee names or addresses into chat. Quote counts, not people.
 - Quote the denominator with every figure ("312 of 314 registered").

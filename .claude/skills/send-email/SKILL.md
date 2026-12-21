@@ -10,12 +10,12 @@ description: Email one segment of an event (reminder, welcome, feedback, badge a
 3. Show the person the count, the subject and the preview file path. Do not paste recipients.
 4. Ask for their own address, then `community-agent send --event riverside-conf-27 --template reminder --to registered --test you@example.org`. They check the copy arrived.
 5. Ask: "Send to N people?" using the dry run's count. Wait for a clear yes to that number.
-6. `community-agent send --event riverside-conf-27 --template reminder --to registered --send --confirm 312`, with the count they said yes to. If it refuses because the count moved, go back to step 2 and show the new count.
-7. Read the result. `sent` is what the provider confirmed; list `failed` and `unattempted` counts and `retryAt` as printed.
+6. `community-agent send --event riverside-conf-27 --template reminder --to registered --send --confirm <N>`, with the count they said yes to. If it refuses because the count moved, go back to step 2 and show the new count.
+7. Read the result. Report what the provider confirmed as sent, and the failed and unattempted counts and the retry time, exactly as printed.
 
 ## Rules
 
-- Never `--send` without the person's yes to the count the command printed.
+- Never run a real send without the person's yes to the count the command printed.
 - Before any real send, the test copy goes to the person's own address.
 - Never paste attendee names or addresses into chat. Quote counts, not people.
 - Quote the denominator with every figure ("312 of 314 registered").

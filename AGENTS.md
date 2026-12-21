@@ -12,42 +12,42 @@ This file is the operating brief. If you are an agent, read it before acting.
 ## The commands
 
 `npx community-agent <command>`, or `node bin/community-agent.mjs <command>` in
-a clone. `--help` after any command prints its options.
+a clone. --help after any command prints its options.
 
 | Command | What it does | Reaches people? |
 |---|---|---|
-| `init` | Writes `community.config.js` and `.env`, creates the tables. Re-runnable. | No |
-| `event add` | Adds an event to `community.config.js`. | No |
-| `setup` | Creates the tables the config's events need. Re-run after switching a feature on. | No |
-| `import --event <slug> --csv <file> --map <name>` | Adds ticketing buyers as registrations. Dry run unless `--commit`. | No, but it writes rows: show the dry run first |
-| `agenda import --event <slug> --from <config\|csv\|sessionize>` | Loads halls, sessions and speakers. Dry run unless `--commit`. | No, but it writes rows: show the dry run first |
-| `crew add`, `crew list`, `crew revoke <id>` | Makes, lists and stops crew links. | No, but a link is a credential |
-| `people import --event <slug> --kind volunteer --file <csv>` | Adds volunteers; a hall gets a crew link. Dry run unless `--commit`. | No |
-| `missed --event <slug>` | Lists missed-scan reports; `--accept <id>` or `--decline <id>` decides one. | No |
-| `posters --event <slug> [--out <dir>]` | Writes the hall poster SVGs. | No |
-| `status [--event <slug>]` | Per-event figures, each with its total. | No |
-| `send --event <slug> --template <name> --to <segment>` | Emails one segment. Dry run unless `--send --confirm <N>`. | **Yes** |
-| `mail:test <address>` | One test message to one address. | Yes, to that address |
-| `certificates --event <slug> --kind <participation\|volunteer\|speaker>` | Emails each person their certificate links, one email per address. Dry run unless `--send --confirm <N>`. | **Yes** |
-| `report --event <slug> [--out <file.md>] [--json]` | The post-event report; every figure with its denominator. Read-only. | No |
-| `key:check` | Checks this machine's signing key matches the server's. | No |
+| `community-agent init` | Writes `community.config.js` and `.env`, creates the tables. Re-runnable. | No |
+| `community-agent event add` | Adds an event to `community.config.js`. | No |
+| `community-agent setup` | Creates the tables the config's events need. Re-run after switching a feature on. | No |
+| `community-agent import --event <slug> --csv <file> --map <name>` | Adds ticketing buyers as registrations. Dry run unless --commit. | No, but it writes rows: show the dry run first |
+| `community-agent agenda import --event <slug> --from <config\|csv\|sessionize>` | Loads halls, sessions and speakers. Dry run unless --commit. | No, but it writes rows: show the dry run first |
+| `community-agent crew add --event <slug> --role <hall\|control> --label <label>`, `community-agent crew list`, `community-agent crew revoke <id>` | Makes, lists and stops crew links. | No, but a link is a credential |
+| `community-agent people import --event <slug> --kind volunteer --file <csv>` | Adds volunteers; a hall gets a crew link. Dry run unless --commit. | No |
+| `community-agent missed --event <slug>` | Lists missed-scan reports; --accept <id> or --decline <id> decides one. | No |
+| `community-agent posters --event <slug> [--out <dir>]` | Writes the hall poster SVGs. | No |
+| `community-agent status [--event <slug>]` | Per-event figures, each with its total. | No |
+| `community-agent send --event <slug> --template <name> --to <segment>` | Emails one segment. Dry run unless --send --confirm <N>. | **Yes** |
+| `community-agent mail:test <address>` | One test message to one address. | Yes, to that address |
+| `community-agent certificates --event <slug> --kind <participation\|volunteer\|speaker>` | Emails each person their certificate links, one email per address. Dry run unless --send --confirm <N>. | **Yes** |
+| `community-agent report --event <slug> [--out <file.md>] [--json]` | The post-event report; every figure with its denominator. Read-only. | No |
+| `community-agent key:check` | Checks this machine's signing key matches the server's. | No |
 
 `npm run demo` starts a seeded, in-memory instance with every event in the
 config. Nothing in it is real and nothing in it can reach anyone.
 
 ## Every command that reaches people runs dry first
 
-`send` (and anything like it added later) prints what it would do and sends
-nothing unless given `--send`, and `--send` is refused unless
-`--confirm <N>` equals the count the dry run prints at that moment. So:
+send (and anything like it added later) prints what it would do and sends
+nothing unless given --send, and --send is refused unless
+--confirm <N> equals the count the dry run prints at that moment. So:
 
 1. **Dry run.** `community-agent send --event <slug> --template <name> --to <segment>`.
    It prints the count and the subject, and writes one full rendered message to
    a preview file under `.data/previews/`.
 2. **Show a human** the count, the subject and that preview file. Optionally
-   send one copy to them with `--test <their address>`.
+   send one copy to them with --test <their address>.
 3. **Wait for their yes** to that count.
-4. Only then `--send --confirm <N>`, with the `N` they saw. If the count has
+4. Only then --send --confirm <N>, with the `N` they saw. If the count has
    moved since the dry run, the command refuses; dry run again and show the new
    count rather than editing `N` to match.
 
@@ -76,7 +76,7 @@ you would need in order to.
 ## What you may do without asking
 
 - Read anything. Every query path is safe.
-- Run any `dryRun: true` / `--send`-less path. That is what they are for.
+- Run any `dryRun: true` / --send-less path. That is what they are for.
 - Compute, summarise, cross-check, and report.
 - Write to a scratch file and show it.
 
@@ -85,7 +85,7 @@ you would need in order to.
 - **Sending mail to participants, registrants, speakers or anyone else.** Any of
   it. Show the recipient count, the subject, and the full body of at least one
   message (the dry run's preview file), then wait.
-- **Importing a CSV with `--commit`.** Show the dry run's counts first.
+- **Importing a CSV with --commit.** Show the dry run's counts first.
 - **Retiring or disabling a person or team.** Never silently. It goes through
   the recorded path with a reason so it can be undone, and a human decides.
 - **Anything that creates public artefacts** — repositories, published pages.
@@ -112,29 +112,29 @@ The rules the code enforces, which you must not work around:
 - **Crew mode.** A hall crew screen is in IN or OUT, shown as a full-width coloured band, and says
   so in words when OUT is selected before the session has started. Never describe it as a bug when
   a crew phone was in the wrong mode: the scan was stored and the report is the fix.
-- **Re-import never revokes.** `agenda import` withdraws only rows of its own source and never
-  deletes. `people import` never revokes or re-issues a crew link, and a volunteer moved to another
-  hall keeps the old link live until a person runs `crew revoke`.
+- **Re-import never revokes.** agenda import withdraws only rows of its own source and never
+  deletes. people import never revokes or re-issues a crew link, and a volunteer moved to another
+  hall keeps the old link live until a person runs crew revoke.
 - **Missed reports are decided one at a time**, from the talk and the note. There is no accept-all.
 
-On the day, without asking, you may run `status`, `missed` (list only), `crew list`,
-`agenda import` and `people import` as dry runs, and read anything. You must ask a human before:
+On the day, without asking, you may run status, missed (list only), crew list,
+agenda import and people import as dry runs, and read anything. You must ask a human before:
 
-- any `--commit` (show the dry run's counts first),
-- `crew add` (it mints a credential: anyone holding the link can scan for that hall),
-- `crew revoke` (it stops a hall manager's phone at once, mid-session),
-- `missed --accept` or `--decline`,
-- any `--send`, with the count and the preview, as below.
+- any --commit (show the dry run's counts first),
+- crew add (it mints a credential: anyone holding the link can scan for that hall),
+- crew revoke (it stops a hall manager's phone at once, mid-session),
+- missed --accept or --decline,
+- any --send, with the count and the preview, as below.
 
 If a human approved one of these, that covers that one action, not the next like it.
 
 ## Certificates and the report
 
-- **`community-agent certificates` runs in the same order as `send`:** dry run, then `--test <address>`
-  to the person's own address, then `--send --confirm <N>` on their yes to that count. A person with
+- **`community-agent certificates` runs in the same order as send:** dry run, then --test <address>
+  to the person's own address, then --send --confirm <N> on their yes to that count. A person with
   two passes gets one email listing both links.
 - **People whose name the PDF font cannot draw** (Tamil, Devanagari, emoji) are listed in the dry run
-  by registration id as `needs a font`, and are left out of the send. The fix is `certificates.font`
+  by registration id as `needs a font`, and are left out of the send. The fix is certificates.font
   in the config (a TTF path), not a blank certificate. Never paste those names into chat.
 - **Certificate rules count talks, never minutes.** A rule satisfied by an accepted missed-scan
   report counts; a declined one does not.
@@ -149,17 +149,17 @@ Five Claude Code skills in `.claude/skills/` walk the usual jobs as plain steps 
 
 | Skill | Use it to |
 |---|---|
-| `.claude/skills/community-setup` | `init`, then `setup`, then `npm run demo`. |
-| `.claude/skills/import-attendees` | `import` dry run, show the counts, `--commit` on a yes. |
-| `.claude/skills/send-email` | Dry run, preview, `--test` to the person's own address, then `--send --confirm <N>`. |
-| `.claude/skills/run-the-day` | `agenda import`, `crew add` per hall, `status` hourly, `missed` review. |
-| `.claude/skills/close-out` | `missed`, then certificates, feedback and badge emails, then `report --out`. |
+| `.claude/skills/community-setup` | Run `community-agent init`, then `community-agent setup`, then `npm run demo`. |
+| `.claude/skills/import-attendees` | Run `community-agent import` as a dry run, show the counts, add the commit flag on a yes. |
+| `.claude/skills/send-email` | Run `community-agent send` as a dry run, show the preview, send a test copy to the person's own address, then send with their confirmed count. |
+| `.claude/skills/run-the-day` | Run `community-agent agenda import`, `community-agent crew add` per hall, `community-agent status` hourly, `community-agent missed` for review. |
+| `.claude/skills/close-out` | Run `community-agent missed`, then certificates, feedback and badge emails, then `community-agent report` with an output file. |
 
-Every skill says: never `--send` without a yes to the printed count; the test copy goes to the
+Every skill says: never send without a yes to the printed count; the test copy goes to the
 person's own address first; never paste attendee names or addresses into chat; quote denominators;
 report only what the command printed; never send WhatsApp or SMS to a contact list; never enter
 passwords or payment details for the person. `test/skills.test.mjs` fails if a skill or this file
-names a command, flag or script that does not exist, or names `--send` before any `--test`.
+names a command, flag or script that does not exist, or names a real send before a test copy of the same command.
 
 ## Before you send anything to people
 
@@ -176,7 +176,7 @@ const links = await linksFor(site, codes)
 await sendBatch(messages, { dryRun: true })
 ```
 
-From the command line, `send` does the second check for you (it is the dry run
+From the command line, send does the second check for you (it is the dry run
 above). Then send, and **read the result object**. `sent` is the number confirmed by the
 provider. `failed` is a list, and it is not decoration — those people did not
 get the message. `unattempted` means a daily quota stopped the run partway, and
