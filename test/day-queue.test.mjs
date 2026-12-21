@@ -108,3 +108,35 @@ test('with only setItem throwing, the queue still reads back and drains', () => 
     assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0002'])
   } finally { globalThis.localStorage = real }
 })
+
+test('a poster scan made before the first /api/day stays pending under the right event', () => {
+  q.setEvent('')
+  q.adoptEventFromCode('CA1.conf-27.main.in.abcdefghij')
+  q.enqueue({ id: 'scan-0001', code: 'CA1.conf-27.main.in.abcdefghij', at: 5 })
+  assert.deepEqual([...store.keys()], ['ca_day_conf-27_scans'])
+  q.setEvent('conf-27') // /api/day answers
+  assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0001'])
+})
+
+test('items queued under the empty event move to the real event when setEvent runs', () => {
+  q.setEvent('')
+  q.enqueue({ id: 'scan-0002', code: 'CA1.conf-27.main.in.abcdefghij', at: 5 })
+  q.enqueueMissed({ id: 'miss-0001', session: 'a', action: 'in' })
+  q.setEvent('conf-27')
+  assert.deepEqual(q.pending().scans.map((s) => s.id), ['scan-0002'])
+  assert.equal(q.pending().missed.length, 1)
+  q.setEvent('')
+  assert.equal(q.pendingCount(), 0, 'nothing left under the empty key')
+})
+
+test('one failed read does not overwrite scans already in storage', () => {
+  q.enqueue({ id: 'scan-0001', code: 'CA1.conf-27.main.in.abc', at: 1 })
+  const real = globalThis.localStorage
+  let once = true
+  globalThis.localStorage = { ...real, getItem: (k) => { if (once) { once = false; throw new Error('blip') } return real.getItem(k) } }
+  try {
+    q.enqueue({ id: 'scan-0002', code: 'CA1.conf-27.main.in.abc', at: 2 })
+    assert.deepEqual(q.pending().scans.map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+  } finally { globalThis.localStorage = real }
+  assert.deepEqual(JSON.parse(store.get('ca_day_conf-27_scans')).map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+})

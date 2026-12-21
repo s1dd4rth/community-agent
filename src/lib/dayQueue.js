@@ -14,7 +14,6 @@
 // again is always safe.
 
 let event = ''
-export const setEvent = (slug) => { event = String(slug || '') }
 const key = (name) => `ca_day_${event}_${name}`
 
 // An in-memory mirror of what was last written, per key. Storage is the source of truth while it
@@ -23,26 +22,73 @@ const key = (name) => `ca_day_${event}_${name}`
 // there to send this session. It does not survive a reload: nothing can, with storage down.
 const mirror = new Map()
 const failed = new Set()
+// A key whose storage could not be READ: what is in storage is unknown, so a write must not replace
+// it (that would wipe earlier queued scans). Writes go to the mirror only; each read tries storage
+// again and, once it answers, folds the mirror's items into what storage holds.
+const blind = new Set()
+const fromMirror = (k, fallback) => (mirror.has(k) ? structuredClone(mirror.get(k)) : fallback)
 const read = (name, fallback) => {
   const k = key(name)
-  if (failed.has(k)) return mirror.has(k) ? structuredClone(mirror.get(k)) : fallback
+  if (failed.has(k) && !blind.has(k)) return fromMirror(k, fallback)
   try {
     const raw = globalThis.localStorage.getItem(k)
-    return raw ? JSON.parse(raw) : fallback
+    const stored = raw ? JSON.parse(raw) : fallback
+    if (!blind.has(k)) return stored
+    blind.delete(k)
+    failed.delete(k)
+    if (!Array.isArray(stored) || !mirror.has(k)) return stored
+    const seen = new Set(stored.map((x) => JSON.stringify(x)))
+    const merged = [...stored, ...mirror.get(k).filter((x) => !seen.has(JSON.stringify(x)))]
+    write(name, merged)
+    return merged
   } catch {
     failed.add(k)
-    return mirror.has(k) ? structuredClone(mirror.get(k)) : fallback
+    blind.add(k)
+    return fromMirror(k, fallback)
   }
 }
 const write = (name, value) => {
   const k = key(name)
   mirror.set(k, structuredClone(value))
+  if (blind.has(k)) return
   try {
     globalThis.localStorage.setItem(k, JSON.stringify(value))
     failed.delete(k)
   } catch {
     failed.add(k) // storage full or blocked: read() answers from the mirror from now on
   }
+}
+
+const NAMES = ['scans', 'ratings', 'missed']
+
+/**
+ * Sets the event the queue acts on. Anything queued while the event was still unknown (a poster scan
+ * made before this phone ever loaded /api/day) sits under the empty event; it moves to the real
+ * event's queue here, merged by id, so it is neither lost nor left behind.
+ */
+export function setEvent(slug) {
+  const next = String(slug || '')
+  const from = event
+  event = next
+  if (from !== '' || next === '') return
+  for (const name of NAMES) {
+    event = ''
+    const orphans = read(name, [])
+    if (!orphans.length) continue
+    const same = (a, b) => (name === 'ratings' ? a.session_key === b.session_key : a.id === b.id)
+    event = next
+    const have = read(name, [])
+    write(name, [...have, ...orphans.filter((o) => !have.some((h) => same(h, o)))])
+    event = ''
+    write(name, [])
+  }
+  event = next
+}
+
+/** Sets the event from a hall code (CA1.<event>.<hall>.<in|out>.<sig>) if none is set yet. */
+export function adoptEventFromCode(code) {
+  const parts = String(code || '').split('.')
+  if (event === '' && parts.length === 5 && parts[0] === 'CA1' && parts[1]) setEvent(parts[1])
 }
 
 /** A scan id the server accepts (/^[\w-]{8,64}$/): a UUID, or random hex where there is none. */

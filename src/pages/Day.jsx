@@ -3,7 +3,7 @@ import QRCode from 'qrcode'
 import { useQrCamera } from '../lib/useQrCamera.js'
 import { entryFromUrl } from '../lib/dayEntry.js'
 import { bounds, attendance } from '../../lib/day.js'
-import { readCode, setEvent, enqueue, enqueueRating, enqueueMissed, saveServerReports, loadServerReports, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, saveServerRatings, loadServerRatings, newScanId } from '../lib/dayQueue.js'
+import { readCode, setEvent, adoptEventFromCode, enqueue, enqueueRating, enqueueMissed, saveServerReports, loadServerReports, pending, pendingCount, acknowledge, merge, saveServerScans, loadServerScans, saveServerRatings, loadServerRatings, newScanId } from '../lib/dayQueue.js'
 
 // The attendee's day: the agenda by hall, their own check-ins, and one big
 // button that scans the poster at a hall door.
@@ -169,7 +169,7 @@ export default function Day() {
   // The pass QR for the hall crew, drawn here from the pass link.
   useEffect(() => {
     if (!pass) return
-    QRCode.toString(`${window.location.origin}/pass?r=${encodeURIComponent(pass.r)}&s=${pass.s}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setPassQr, () => {})
+    QRCode.toString(`${window.location.origin}/pass?r=${encodeURIComponent(pass.r)}&s=${encodeURIComponent(pass.s)}`, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setPassQr, () => {})
   }, [pass])
 
   const onCode = useCallback(async (raw, at) => {
@@ -178,6 +178,7 @@ export default function Day() {
     if (last.current.raw === raw && t - last.current.at < 5000) return
     last.current = { raw, at: t }
     if (!code) { setResult({ tone: 'bad', text: 'That is not a hall code. Look for the poster by the hall door.' }); return }
+    adoptEventFromCode(code) // a poster scanned before /api/day ever loaded here: queue it under its own event
     const id = newScanId()
     enqueue({ id, code, at: t })
     refresh()
