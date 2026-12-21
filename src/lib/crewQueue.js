@@ -14,17 +14,29 @@ const KEY = () => `ca_crew_${scope}_queue`
 // is still there to send, and a sent one still leaves. Nothing survives a reload with storage down.
 const mirror = {}
 const failed = new Set()
+// A scope whose storage could not be READ: what is stored is unknown, so a write must not replace it
+// (that would wipe earlier queued scans). Writes go to the mirror only; each read tries storage again
+// and, once it answers, folds the mirror's scans into what storage holds.
+const blind = new Set()
 const read = () => {
   const scope0 = scope
-  if (failed.has(scope0)) return [...(mirror[scope0] || [])]
+  if (failed.has(scope0) && !blind.has(scope0)) return [...(mirror[scope0] || [])]
   try {
     const raw = globalThis.localStorage.getItem(KEY())
     const v = raw ? JSON.parse(raw) : []
-    return Array.isArray(v) ? v : []
-  } catch { failed.add(scope0); return [...(mirror[scope0] || [])] }
+    const stored = Array.isArray(v) ? v : []
+    if (!blind.has(scope0)) return stored
+    blind.delete(scope0)
+    failed.delete(scope0)
+    const have = new Set(stored.map((s) => s.id))
+    const merged = [...stored, ...(mirror[scope0] || []).filter((s) => !have.has(s.id))]
+    write(merged)
+    return merged
+  } catch { failed.add(scope0); blind.add(scope0); return [...(mirror[scope0] || [])] }
 }
 const write = (q) => {
   mirror[scope] = [...q]
+  if (blind.has(scope)) return
   try { globalThis.localStorage.setItem(KEY(), JSON.stringify(q)); failed.delete(scope) } catch { failed.add(scope) }
 }
 

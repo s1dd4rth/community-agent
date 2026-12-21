@@ -79,3 +79,15 @@ test('with only setItem throwing, an acknowledged scan leaves the queue', () => 
     assert.deepEqual(q.pending().map((s) => s.id), ['scan-0002'])
   } finally { globalThis.localStorage = real }
 })
+
+test('one failed read does not overwrite scans already in storage', () => {
+  q.setScope('blip1')
+  q.enqueue({ id: 'scan-0001', pass: 'p', action: 'in', at: 1 })
+  const real = globalThis.localStorage
+  let once = true
+  globalThis.localStorage = { ...real, getItem: (k) => { if (once) { once = false; throw new Error('blip') } return real.getItem(k) } }
+  try {
+    q.enqueue({ id: 'scan-0002', pass: 'p', action: 'in', at: 2 })
+    assert.deepEqual(q.pending().map((s) => s.id).sort(), ['scan-0001', 'scan-0002'])
+  } finally { globalThis.localStorage = real }
+})
