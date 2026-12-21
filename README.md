@@ -86,7 +86,10 @@ at the example: `COMMUNITY_CONFIG=community.config.example.js npm run demo`. Eve
 and every address ends `@example.org`. No database, no configuration, nothing
 to clean up afterwards — the Postgres is compiled to WebAssembly and runs
 inside the process, so it resets every time you stop it. Open `/` for the tour:
-it lists each event with its checked-in-of-registered count, and prints the
+it opens with three short walks, one each for the meetup, the conference and the
+hackathon, each ending at that event's post-event report (`/demo/report?event=<slug>`,
+the same text `community-agent report` prints). The conference walk includes a
+certificate PDF. Below them it lists each event with its checked-in-of-registered count, and prints the
 station tokens and judge code it minted, because a demo that describes a
 credential which does not work is worse than no demo.
 
@@ -810,6 +813,50 @@ for days, so every signed link was rejected and the demo advertised a feedback
 page that told each visitor their link was invalid), then a config section added
 in the repository while the deployed `COMMUNITY_CONFIG_JSON` still predated it,
 leaving the new pages silently empty.
+
+### Deploy your own: Vercel and Neon
+
+Replace `<your-project>` below with the name you want for your Vercel project.
+The repository is public, so you can import it into your own Vercel account;
+nothing here needs the maintainers.
+
+**A public demo.** No database, no secrets.
+
+1. In Vercel, import the repository (or run `vercel` from a clone) and name the
+   project `<your-project>`. The framework preset is "Other"; `vercel.json`
+   already routes everything to the one function and bundles `dist/**`, and the
+   build command is `npm run build`.
+2. Set one environment variable, `DEMO_MODE=1`, and nothing else. Do not set
+   `DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, `MAIL_PROVIDER`, mail keys or
+   `COMMUNITY_CONFIG_JSON`.
+3. Deploy. With no config of its own the demo shows
+   `community.config.example.js`, with invented people at `@example.org`. In
+   demo mode the app always uses its own admin token, `demo-admin-do-not-reuse`,
+   and the `console` mail provider, even if real values are in the environment,
+   so it cannot email anyone. The data lives in the function's memory and
+   resets on a cold start; that is the point.
+4. Open `https://<your-project>.vercel.app/`, and check that the tour shows
+   `demo-admin-do-not-reuse` and that its certificate link returns a PDF.
+
+**A real event.** `DEMO_MODE` must be unset.
+
+1. Create a Neon project and copy its `postgres://` connection string.
+2. Locally, run `npx community-agent init --where neon --database-url '<string>'`
+   and then `npm run setup`, which creates the tables.
+3. Set these in the Vercel project's environment:
+
+   | Variable | Needed for |
+   |---|---|
+   | `DATABASE_URL` | the Neon connection string. Always. |
+   | `COMMUNITY_CONFIG_JSON` | the whole config as JSON. Always: `community.config.js` is gitignored and never reaches the deployment. Set it again whenever the config changes. |
+   | `ADMIN_TOKEN` | the organiser's credential. Always. |
+   | `BADGE_SECRET` | signs passes and every emailed link (feedback, team, certificate, crew). Its own value, never the admin token. Always. |
+   | `MAIL_PROVIDER` and its key | only if you send mail from the deployment. `resend` needs `RESEND_API_KEY`; `smtp` needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`. Leave `MAIL_PROVIDER` unset to use `mail.provider` from the config. |
+   | `GITHUB_TOKEN`, `GITHUB_ORG` | hackathon team repositories. |
+   | `GEMINI_API_KEY` | only if `coach.provider` is `gemini`. |
+
+4. Deploy, then run the email commands (`send`, `certificates send`) from your
+   own machine with the same `DATABASE_URL`, dry run first.
 
 ## Three rules the code enforces
 

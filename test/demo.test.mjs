@@ -181,3 +181,46 @@ test("a user's own config never supplies the demo day's agenda or speakers", asy
   assert.ok(got.n > 200, 'scans seeded despite the empty agenda')
   assert.ok(got.emails.length > 0 && got.emails.every((e) => e.endsWith('@example.org')), `only invented speakers: ${got.emails}`)
 })
+
+// ── the three tours ─────────────────────────────────────────────────────────
+
+test('the demo home opens with one tour per event type, every link working', async () => {
+  const { credentials } = await boot
+  const page = await (await handle(new Request('http://x.test/demo'))).text()
+  assert.match(page, /Three tours/)
+  const events = listEvents(await loadConfig())
+  for (const type of ['meetup', 'conference', 'hackathon']) {
+    const e = events.find((x) => x.type === type)
+    assert.ok(page.includes(`id="tour-${type}"`), `a ${type} tour`)
+    assert.ok(page.includes(`href="/demo/report?event=${e.slug}"`), `${type}: links its report`)
+  }
+  // The conference tour ends at a certificate that really is a PDF.
+  const cert = credentials.conference.certificate
+  assert.match(cert, /^\/certificate\?e=/)
+  assert.ok(page.includes(`href="${cert.replace(/&/g, '&amp;')}"`), 'the tour links the certificate')
+  const res = await handle(new Request(`http://x.test${cert}`))
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('content-type'), 'application/pdf')
+  assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 4).toString(), '%PDF')
+})
+
+test('the demo report reads as the CLI report does, for every event, and 404s for a stranger', async () => {
+  for (const e of listEvents(await loadConfig())) {
+    const res = await handle(new Request(`http://x.test/demo/report?event=${e.slug}`))
+    assert.equal(res.status, 200, e.slug)
+    assert.match(res.headers.get('content-type'), /^text\/plain/)
+    assert.match(await res.text(), new RegExp(`Post-event report: .* \\(${e.slug}\\)`))
+  }
+  assert.equal((await handle(new Request('http://x.test/demo/report?event=nope'))).status, 404)
+  assert.equal((await handle(new Request('http://x.test/demo/report'))).status, 404)
+})
+
+test("the hackathon's door count agrees with its badge scans", async () => {
+  const { sql, credentials } = await boot
+  const slug = credentials.event
+  const [{ n: doors }] = await sql`select count(*)::int as n from checkins where event_slug = ${slug}`
+  const [{ n: scans }] = await sql`select count(distinct participant_code)::int as n from scans where event_slug = ${slug} and kind = 'checkin'`
+  const [{ n: regs }] = await sql`select count(*)::int as n from registrations where event_slug = ${slug}`
+  assert.equal(doors, scans, 'one door check-in per participant who was scanned in')
+  assert.ok(doors > 0 && doors < regs)
+})
