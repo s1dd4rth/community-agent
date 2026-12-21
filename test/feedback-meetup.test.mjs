@@ -260,15 +260,37 @@ test('send refuses {{feedback_url}} where it cannot be filled', async () => {
   assert.equal(await main(['send', '--event', 'evening', '--template', 'bad', '--to', 'speakers'], sp), 1)
 })
 
-test('a template named anything that uses feedback_url is the feedback invitation', async () => {
+test('a feedback reminder is its own send: it reaches people the invitation already did', async () => {
   writeFileSync(join(dir, 'templates', 'feedback-reminder.txt'), 'subject: Still time\n\nTell us: {{feedback_url}}\n')
   const a = await reg('asha@example.org', 'Asha')
   await checkIn(a)
   process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({ ...JSON.parse(CONFIG), mail: { from: 'Example <hello@send.example.org>', provider: 'resend', replyTo: 'hello@send.example.org' } })
   process.env.RESEND_API_KEY = 're_test'
-  globalThis.fetch = async (url, init) => ({ status: 200, ok: true, headers: { get: () => null }, json: async () => ({ data: [].concat(JSON.parse(init.body)).map((_, i) => ({ id: `em_${i}` })) }), text: async () => '' })
-  const t = io()
-  assert.equal(await main(['send', '--event', 'evening', '--template', 'feedback-reminder', '--to', 'checked-in', '--send', '--confirm', '1'], t), 0, t.errors.join('\n'))
-  assert.deepEqual((await pg.query('select kind from mail_sends')).rows, [{ kind: 'feedback:evening' }])
+  const bodies = []
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body)
+    bodies.push(body)
+    return { status: 200, ok: true, headers: { get: () => null }, json: async () => ({ data: [].concat(body).map((_, i) => ({ id: `em_${i}` })) }), text: async () => '' }
+  }
+  const go = (template, confirm) => main(['send', '--event', 'evening', '--template', template, '--to', 'checked-in', '--send', '--confirm', String(confirm)], io())
+  assert.equal(await go('feedback', 1), 0)
+  assert.equal(bodies.flat().length, 1)
+  // 1. The reminder goes to the same person: it is not skipped.
+  assert.equal(await go('feedback-reminder', 1), 0)
+  assert.equal(bodies.flat().length, 2, 'asha got the reminder')
+  assert.deepEqual((await pg.query('select kind from mail_sends order by kind')).rows.map((r) => r.kind), ['feedback:evening', 'feedback:evening:feedback-reminder'])
+  // 2. Invited counts people, not sends.
   assert.equal((await summary({ eventSlug: 'evening' })).invited, 1)
+  // 3. A second send of the same reminder skips her.
+  const again = io()
+  assert.equal(await main(['send', '--event', 'evening', '--template', 'feedback-reminder', '--to', 'checked-in'], again), 0)
+  assert.match(again.lines.join('\n'), /^0 will get .*\(1 already sent/m)
+})
+
+test('an event whose slug has an underscore does not pick up another event\'s sends', async () => {
+  for (const [kind, who] of [['feedback:a_b', 'one@example.org'], ['feedback:a_b:feedback-reminder', 'two@example.org'], ['feedback:axb', 'x@example.org'], ['feedback:axb:feedback-reminder', 'y@example.org'], ['feedback:a_bc', 'z@example.org']]) {
+    await pg.query('insert into mail_sends (kind, recipient_key, provider_id) values ($1, $2, $3)', [kind, who, 'p'])
+  }
+  assert.equal((await summary({ eventSlug: 'a_b' })).invited, 2)
+  assert.equal((await summary({ eventSlug: 'axb' })).invited, 2)
 })
