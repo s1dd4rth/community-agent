@@ -52,3 +52,34 @@ test('I6: `npm run demo` with a real .env in the environment uses the demo value
     child.kill('SIGTERM')
   }
 })
+
+// The Vercel entry never runs server.mjs, so it has to apply the demo env itself,
+// and before anything reads it. Run in a child process because the env is read
+// once, at import. The child prints what it sees; this process's env is untouched.
+test('the Vercel entry with DEMO_MODE=1 uses the demo admin token and the console provider', async () => {
+  const script = `
+    const mod = await import('./api/index.js')
+    const atImport = [process.env.ADMIN_TOKEN, process.env.BADGE_SECRET, process.env.MAIL_PROVIDER]
+    const res = await mod.default(new Request('http://localhost/api/demo/state'))
+    const body = await res.json()
+    console.log(JSON.stringify({ atImport, admin: body.credentials?.admin, provider: process.env.MAIL_PROVIDER, secret: process.env.BADGE_SECRET, body: JSON.stringify(body) }))
+  `
+  const out = await new Promise((ok, fail) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: fileURLToPath(new URL('..', import.meta.url)),
+      env: { ...process.env, ...REAL, DEMO_MODE: '1', COMMUNITY_CONFIG: 'community.config.example.js' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    let stdout = ''
+    let stderr = ''
+    child.stdout.on('data', (d) => { stdout += d })
+    child.stderr.on('data', (d) => { stderr += d })
+    child.once('exit', (code) => (code === 0 ? ok(stdout) : fail(new Error(`child exited ${code}:\n${stderr}`))))
+  })
+  const seen = JSON.parse(out.trim().split('\n').pop())
+  assert.deepEqual(seen.atImport, [DEMO_ADMIN_TOKEN, DEMO_BADGE_SECRET, 'console'], 'applied at import, before any request')
+  assert.equal(seen.admin, DEMO_ADMIN_TOKEN)
+  assert.equal(seen.provider, 'console')
+  assert.equal(seen.secret, DEMO_BADGE_SECRET)
+  assert.ok(!seen.body.includes(REAL.ADMIN_TOKEN) && !seen.body.includes(REAL.BADGE_SECRET))
+})
