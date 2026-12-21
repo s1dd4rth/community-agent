@@ -54,12 +54,15 @@
     "@astryxdesign/core": "^0.4.3",
     "@astryxdesign/theme-neutral": "^0.4.3",
     "@neondatabase/serverless": "^0.10.4",
+    "@pdf-lib/fontkit": "^1.1.1",
     "@stylexjs/stylex": "^0.19.0",
     "jsqr": "^1.4.0",
+    "pdf-lib": "^1.17.1",
     "qrcode": "^1.5.4",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^6.30.4"
+    "react-router-dom": "^6.30.4",
+    "regenerator-runtime": "^0.14.1"
   },
   "optionalDependencies": {
     "@electric-sql/pglite": "^0.5.5",
