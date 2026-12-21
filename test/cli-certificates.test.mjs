@@ -5,7 +5,7 @@
 // invented; the addresses live at example.org.
 import { test, before, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync, readdirSync, copyFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, mkdirSync, readFileSync, existsSync, readdirSync, copyFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
@@ -397,4 +397,44 @@ test('a pass that stops qualifying does not re-send; losing one while gaining an
   assert.equal(await main(args(), dry), 0)
   assert.match(dry.lines.join('\n'), /^0 will get /m)
   assert.equal(messages(calls).length, 1)
+})
+
+// ── assets must live under assets/ (the only folder a Vercel deploy carries) ──
+// The smallest well-formed JPEG there is (1x1).
+const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=', 'base64')
+const put = (...parts) => { mkdirSync(join(dir, ...parts.slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...parts), JPG) }
+const inDir = async (fn) => { const was = process.cwd(); process.chdir(dir); try { await fn() } finally { process.chdir(was) } }
+
+test('the dry run warns, naming the config key, about an asset outside assets/', async () => {
+  await door(await register('asha@example.org', 'Asha Rao'))
+  put('assets', 'bg.jpg'); put('art', 'sign.jpg')
+  mkdirSync(join(dir, 'fonts'))
+  copyFileSync(ARIAL, join(dir, 'fonts', 'f.ttf'))
+  const cfg = structuredClone(CONFIG)
+  const k = cfg.events[0].certificates.kinds.participation
+  cfg.events[0].certificates.font = join(dir, 'fonts', 'f.ttf')
+  k.background = 'assets/bg.jpg'
+  k.signatories[0].signature = 'art/sign.jpg'
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(cfg)
+  provider()
+  const t = io()
+  await inDir(async () => assert.equal(await main(args(), t), 0, t.errors.join('\n')))
+  const out = t.lines.join('\n')
+  assert.match(out, /warning: events\[0\]\.certificates\.font is /i)
+  assert.match(out, /warning: events\[0\]\.certificates\.kinds\.participation\.signatories\[0\]\.signature is "art\/sign\.jpg"/i)
+  assert.match(out, /assets\//)
+  assert.doesNotMatch(out, /certificates\.kinds\.participation\.background is/, 'a path under assets/ is fine')
+})
+
+test('assets under assets/ draw no warning', async () => {
+  await door(await register('asha@example.org', 'Asha Rao'))
+  put('assets', 'bg.jpg'); put('assets', 'sig.jpg')
+  const cfg = structuredClone(CONFIG)
+  cfg.events[0].certificates.kinds.participation.background = 'assets/bg.jpg'
+  cfg.events[0].certificates.kinds.participation.signatories[0].signature = './assets/sig.jpg'
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(cfg)
+  provider()
+  const t = io()
+  await inDir(async () => assert.equal(await main(args(), t), 0, t.errors.join('\n')))
+  assert.doesNotMatch(t.lines.join('\n'), /warning/i)
 })

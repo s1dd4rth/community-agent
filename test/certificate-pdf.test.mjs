@@ -326,3 +326,46 @@ test('an event with certificates switched off is 404 for a correctly signed link
     process.env.COMMUNITY_CONFIG_JSON = saved
   }
 })
+
+// ── a configured asset that is not on disk (on Vercel: not in assets/**) ──────
+// Better the shared 404 and a log line that names the config key than an
+// unhandled 500 on every certificate link.
+const withConfig = async (mutate, fn) => {
+  const saved = process.env.COMMUNITY_CONFIG_JSON
+  const c = cfg()
+  mutate(c.events[0].certificates)
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(c)
+  const { _resetForTests: resetConfig } = await import('../lib/config.js')
+  resetConfig()
+  const logged = []
+  const realError = console.error
+  console.error = (...a) => logged.push(a.join(' '))
+  try { await fn(logged) } finally { console.error = realError; process.env.COMMUNITY_CONFIG_JSON = saved; resetConfig() }
+}
+
+for (const [label, key, mutate] of [
+  ['a font', 'certificates.font', (c) => { c.font = join(dir, 'gone.ttf') }],
+  ['a background', 'certificates.kinds.participation.background', (c) => { c.kinds = { ...c.kinds, participation: { ...c.kinds.participation, background: join(dir, 'gone.jpg') } } }],
+  ['a signature', 'certificates.kinds.participation.signatories[0].signature', (c) => {
+    const k = c.kinds.participation
+    c.kinds = { ...c.kinds, participation: { ...k, signatories: k.signatories.map((s, i) => (i === 0 ? { ...s, signature: join(dir, 'gone.png') } : s)) } }
+  }],
+]) {
+  test(`${label} missing from disk is the shared 404 and a log naming ${key}`, async () => {
+    const id = await reg('Asha Rao'); await door(id)
+    const want = JSON.stringify(await (await ask('/api/nothing-here')).json())
+    await withConfig(mutate, async (logged) => {
+      const res = await ask(link(`reg:${id}`))
+      assert.equal(res.status, 404)
+      assert.equal(JSON.stringify(await res.json()), want)
+      assert.ok(logged.some((l) => l.includes(key) && l.includes('gone.')), `logged: ${logged.join(' | ')}`)
+    })
+  })
+}
+
+test('vercel.json ships assets/** with the function, next to dist/**', () => {
+  const v = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'))
+  const inc = v.functions['api/index.js'].includeFiles
+  assert.match(inc, /dist/)
+  assert.match(inc, /assets/)
+})

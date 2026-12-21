@@ -796,9 +796,13 @@ single Vercel function via `api/index.js` — one function for every route,
 because the Hobby plan allows twelve and a file per endpoint hits that ceiling
 immediately.
 
-`vercel.json` carries `includeFiles: dist/**`. The built app is read from disk
+`vercel.json` carries `includeFiles: {dist,assets}/**`. The built app is read from disk
 with `readFileSync`, and Vercel's bundler traces imports rather than computed
-paths, so a path assembled at runtime is not something it can see.
+paths, so a path assembled at runtime is not something it can see. The same goes
+for certificate files: a font, background or signature named in
+`events[i].certificates` must live under `assets/` in the project, or its
+certificate links answer 404 on the deployment (the `certificates` dry run warns
+about any that do not).
 
 **It has been deployed** — the buildathon-agent demo linked at the top is it, and the
 first deploy 500'd on every route for exactly the reason in the quick start:
@@ -825,8 +829,9 @@ nothing here needs the maintainers.
 
 1. In Vercel, import the repository (or run `vercel` from a clone) and name the
    project `<your-project>`. The framework preset is "Other"; `vercel.json`
-   already routes everything to the one function and bundles `dist/**`, and the
-   build command is `npm run build`.
+   already routes everything to the one function and bundles `dist/**` and
+   `assets/**` (keep any certificate font, background or signature image under
+   `assets/`), and the build command is `npm run build`.
 2. Set one environment variable, `DEMO_MODE=1`, and nothing else. Do not set
    `DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, `MAIL_PROVIDER`, mail keys or
    `COMMUNITY_CONFIG_JSON`.
@@ -856,7 +861,7 @@ nothing here needs the maintainers.
    | `GITHUB_TOKEN`, `GITHUB_ORG` | hackathon team repositories. |
    | `GEMINI_API_KEY` | only if `coach.provider` is `gemini`. |
 
-4. Deploy, then run the email commands (`send`, `certificates send`) from your
+4. Deploy, then run the email commands (`send`, and `certificates --event <slug> --kind <kind> --send --confirm <N>`) from your
    own machine with the same `DATABASE_URL`, dry run first.
 
 ## Three rules the code enforces
