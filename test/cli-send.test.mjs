@@ -500,7 +500,7 @@ test('the registration segments still refuse speaker placeholders', async () => 
 const BADGE_TEMPLATE = 'subject: Your {{event_title}} badge\n\nHi {{first_name}},\n\nPhotos: {{album_url}}\nBadge: {{badge_url}}\n\nLeave: {{unsubscribe_url}}\n'
 const withEvent = (over) => {
   const base = JSON.parse(CONFIG)
-  base.events[0] = { ...base.events[0], ...over }
+  base.events[0] = { ...base.events[0], ...over, modules: { ...base.events[0].modules, badges: true, ...over.modules } }
   process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(base)
 }
 const badgeArgs = (to) => ['send', '--event', 'summit', '--template', 'badge', '--to', to]
@@ -600,4 +600,26 @@ test('config rejects a badges or album value that is not a URL', async () => {
   assert.equal(await main(badgeArgs('registered'), t), 1)
   assert.match(t.errors.join('\n'), /events\[0\]\.album/)
   assert.match(t.errors.join('\n'), /events\[0\]\.badges\.staff/)
+})
+
+test('the shipped badge template sends as it is, with a plain heading', async () => {
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' } })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 0, t.errors.join('\n'))
+  const text = previewText()
+  assert.match(text, /^Subject: Your Example Summit badge, and the photos$/m)
+  assert.match(text, /^https:\/\/photos\.example\.org\/summit$/m)
+  assert.match(text, /^https:\/\/badges\.example\.org\/attendee$/m)
+  assert.doesNotMatch(text.split('\n\n')[0], /\}/)
+})
+
+test('{{badge_url}} with the badges feature off is refused naming the feature', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' }, modules: { badges: false } })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 1)
+  assert.match(t.errors.join('\n'), /badges feature is off/)
+  assert.match(t.errors.join('\n'), /badges: true/)
 })

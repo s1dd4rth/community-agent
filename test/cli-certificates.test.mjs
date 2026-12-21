@@ -263,3 +263,43 @@ test('a kind the event has not configured, and a bad flag, are refused', async (
 test('USAGE lists every flag', () => {
   for (const f of ['--event', '--kind', '--sample', '--test', '--send', '--confirm']) assert.ok(USAGE.includes(f), f)
 })
+
+test('a buyer with two passes where one name needs a font: that pass is left out, the other goes alone', async () => {
+  const ok = await register('buyer@example.org', 'Asha Rao')
+  const tamil = await register('buyer@example.org', 'ஆஷா ராவ்')
+  await door(ok); await door(tamil)
+  const calls = provider()
+  const dry = io()
+  assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+  const out = dry.lines.join('\n')
+  assert.match(out, /^2 of 2 confirmed registrations qualify\.$/m)
+  assert.match(out, new RegExp(`^1 need a font \\(reg:${tamil}\\)\\. `, 'm'))
+  assert.match(out, /^1 pass goes to 1 address, one email each\.$/m)
+  assert.match(out, /^1 will get /m)
+  const t = io()
+  assert.equal(await main(args('--send', '--confirm', '1'), t), 0, t.errors.join('\n'))
+  const sent = messages(calls)
+  assert.equal(sent.length, 1)
+  const links = urlsIn(sent[0].text)
+  assert.equal(links.length, 1)
+  assert.equal(new URL(links[0]).searchParams.get('u'), `reg:${ok}`)
+  assert.doesNotMatch(sent[0].text, /Pass 1 of/)
+})
+
+test('passes in an email are listed oldest registration first', async () => {
+  const ids = []
+  for (const n of ['Asha Rao', 'Bala Iyer', 'Chitra Nair']) { const id = await register('buyer@example.org', n); await door(id); ids.push(id) }
+  const calls = provider()
+  assert.equal(await main(args('--send', '--confirm', '1'), io()), 0)
+  const order = urlsIn(messages(calls)[0].text).map((l) => new URL(l).searchParams.get('u'))
+  assert.deepEqual(order, ids.map((i) => `reg:${i}`))
+})
+
+test('the sample PDF uses a stand-in name, not a real one', async () => {
+  await door(await register('asha@example.org', 'Asha Rao'))
+  provider()
+  const t = io()
+  assert.equal(await main(args(), t), 0, t.errors.join('\n'))
+  assert.match(t.lines.join('\n'), /a stand-in name/)
+  assert.doesNotMatch(t.lines.join('\n'), /Asha/)
+})
