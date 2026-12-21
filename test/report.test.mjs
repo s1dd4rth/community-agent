@@ -19,6 +19,7 @@ const { ensureForConfig } = await import('../lib/schema.js')
 const { loadConfig } = await import('../lib/config.js')
 const { getEvent } = await import('../lib/events.js')
 const { buildReport, toMarkdown } = await import('../lib/report.js')
+const { feedbackKinds } = await import('../lib/feedback.js')
 const { summary } = await import('../lib/ratings.js')
 const { main } = await import('../lib/cli/index.js')
 const { USAGE } = await import('../lib/cli/report.js')
@@ -50,6 +51,7 @@ test('a report before the event has every section and no throw', async () => {
     assert.equal(reg.rows.find((r) => r.label === 'Confirmed registrations').value, 0)
     const md = toMarkdown(report)
     assert.match(md, /Door check-ins/)
+    for (const sec of report.sections) for (const r of sec.rows) assert.ok(!/could not be worked out/.test(r.note || ''), `${sec.id}: ${r.label}`)
   } finally {
     _setDbForTests(demo.sql)
   }
@@ -156,7 +158,7 @@ test('--json and Markdown agree', async () => {
       for (const r of s.rows) {
         const line = md.split('\n').find((l) => l.startsWith(`- ${r.label}: `))
         assert.ok(line, `Markdown has "${r.label}"`)
-        assert.ok(line.includes(String(r.value ?? 'none')), `${r.label} value`)
+        assert.ok(line.includes(String(r.value ?? (r.of === null ? 'not recorded' : 'none'))), `${r.label} value`)
         if (r.of === null) assert.ok(line.includes(`(no denominator: ${r.note})`), `${r.label} no-denominator wording`)
         else assert.ok(line.includes(` of ${r.of}`), `${r.label} of`)
       }
@@ -198,16 +200,74 @@ test('certificate and mail figures keep their units', async () => {
     const sent = certs.find((r) => r.label === 'Participation: addresses sent')
     assert.equal(sent.value, 2, 'a failed send and an address that does not qualify are not counted')
     assert.equal(sent.of, certs.find((r) => r.label === 'Participation: people who qualify').value)
+    assert.match(sent.note, /font/)
     const mail = section(report, 'mail').rows
     const ledger = mail.find((r) => r.label === `Sent: ${kind}`)
     assert.equal(ledger.value, 3)
     assert.equal(ledger.of, 4)
     const addressed = mail.find((r) => r.label === 'Addressed (any event mail)')
     assert.equal(addressed.value, 3)
+    assert.equal(addressed.of, null)
+    assert.match(addressed.note, /opt-out/)
     const out = mail.find((r) => r.label === 'Opted out of those addressed')
     assert.deepEqual([out.value, out.of], [1, 3])
+    assert.ok(!/: none \(no denominator/.test(toMarkdown(report)), 'an unrecorded figure does not read as zero')
+    assert.match(toMarkdown(report), /Email typos caught at sign-up: not recorded \(no denominator/)
   } finally {
     await sql`delete from mail_sends`
     await sql`delete from mail_optouts`
+  }
+})
+
+test('feedback figures stay within their denominators', async () => {
+  const { sql } = demo
+  const fk = feedbackKinds(slug)
+  const regs = await sql`select r.id, lower(r.email) as e, (c.id is not null) as door from registrations r left join checkins c on c.registration_id = r.id where r.event_slug = ${slug} order by r.id`
+  const [a, b, unmailed] = regs.filter((r) => r.door)
+  const walkIn = regs.find((r) => !r.door) // answered, never checked in
+  try {
+    await sql`insert into mail_sends (kind, recipient_key, provider_id) values (${fk.exact}, ${a.e}, 'f1'), (${fk.exact}, ${b.e}, 'f2'), (${fk.exact}, ${walkIn.e}, 'f3')`
+    for (const r of [a, walkIn, unmailed]) await sql`insert into feedback (event_slug, subject_key) values (${slug}, ${`reg:${r.id}`})`
+    const report = await buildReport(slug)
+    const rows = section(report, 'feedback').rows
+    const door = section(report, 'arrival').rows.find((r) => r.label === 'Door check-ins').value
+    const passes = rows.find((r) => r.label === 'Responses from checked-in passes')
+    assert.deepEqual([passes.value, passes.of], [2, door], 'the walk-in is not counted against the door')
+    const addrs = rows.find((r) => r.label === 'Responding addresses')
+    assert.deepEqual([addrs.value, addrs.of], [2, 3], 'the responder nobody mailed is not counted against the invited')
+  } finally {
+    await sql`delete from feedback`
+    await sql`delete from mail_sends`
+  }
+})
+
+test('a small hand-seeded event: every numeric row is within its denominator', async () => {
+  const config = await loadConfig()
+  const pg = new PGlite()
+  _setDbForTests(async (strings, ...vals) => {
+    const text = strings.reduce((a, s, i) => a + s + (i < vals.length ? `$${i + 1}` : ''), '')
+    if (!vals.length) { const rs = await pg.exec(text); return rs[rs.length - 1]?.rows ?? [] }
+    return (await pg.query(text, vals)).rows
+  })
+  try {
+    await ensureForConfig(config)
+    const ids = []
+    for (const [e, src, st] of [['a@example.org', 'site', 'confirmed'], ['b@example.org', 'ticket9', 'confirmed'], ['b@example.org', 'ticket9', 'confirmed'], ['c@example.org', 'site', 'pending'], ['d@example.org', 'site', 'confirmed']]) {
+      ids.push((await pg.query('insert into registrations (email, name, event_slug, source, status) values ($1, $2, $3, $4, $5) returning id', [e, 'Test Person', slug, src, st])).rows[0].id)
+    }
+    // A confirmed pass and a pending one checked in; a pass that never came, one unmailed, and a pending one all answered.
+    await pg.query('insert into checkins (registration_id, event_slug, desk) values ($1, $3, $4), ($2, $3, $4)', [ids[0], ids[3], slug, 'door'])
+    await pg.query("insert into mail_sends (kind, recipient_key, provider_id) values ($1, 'a@example.org', 'p'), ($1, 'zz@example.org', 'p')", [`feedback:${slug}`])
+    for (const i of [0, 1, 3, 4]) await pg.query('insert into feedback (event_slug, subject_key) values ($1, $2)', [slug, `reg:${ids[i]}`])
+    const report = await buildReport(slug)
+    let checked = 0
+    for (const sec of report.sections) {
+      for (const r of sec.rows) {
+        if (typeof r.value === 'number' && typeof r.of === 'number') { checked += 1; assert.ok(r.value <= r.of, `${sec.id}: ${r.label} ${r.value} of ${r.of}`) }
+      }
+    }
+    assert.ok(checked > 8)
+  } finally {
+    _setDbForTests(demo.sql)
   }
 })
