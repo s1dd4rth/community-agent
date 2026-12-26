@@ -1,0 +1,19 @@
+subject: You are speaking at {{event_title}}
+
+Hi {{first_name}},
+
+Thank you for speaking at {{event_title}}. We are glad to have you.
+
+Your session:
+{{session_title}}
+
+When:
+{{session_time}}
+
+Where:
+{{hall_name}}
+
+If any of this looks wrong, reply to this email and we will sort it out.
+A guide for the day follows closer to the event.
+
+To stop hearing from us: {{unsubscribe_url}}

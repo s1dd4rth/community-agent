@@ -12,9 +12,13 @@ loadEnv()
 
 import { loadConfig } from '../lib/config.js'
 import { ensureForConfig } from '../lib/schema.js'
+import { listEvents } from '../lib/events.js'
+import { syncAgendas } from '../lib/agenda.js'
 import { openDb, closeDb } from '../lib/db.js'
 
 await openDb()
-const tables = await ensureForConfig(await loadConfig())
+const config = await loadConfig()
+const tables = await ensureForConfig(config)
 console.log(`schema ready: ${tables.join(', ')}`)
+for (const line of await syncAgendas(listEvents(config))) console.log(line)
 await closeDb()

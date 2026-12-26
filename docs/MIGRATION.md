@@ -394,3 +394,23 @@ with the value `''` rather than guessing which event the rows belong to.
    Do it in one transaction, and count first
    (`select count(*) from <table> where event_slug = ''`) so you can say how
    many rows moved.
+
+### Upgrading to the conference-day features
+
+New tables, all created by `community-agent setup` (or `npm run setup`) and only for events that switch the feature on. Every one carries `event_slug text not null` and per-event uniques, so nothing here touches an existing row.
+
+| Feature | Tables |
+|---|---|
+| `agenda` | `halls`, `sessions` |
+| `talkCheckin` | `talk_scans`, `session_live` |
+| `ratings` | `talk_ratings` |
+| `missedScans` | `missed_scans` |
+| `speakers` | `speakers`, `session_speakers` |
+| `crew` | `crew_links`, `crew_log`, `volunteers` |
+
+`conference` events have all six on by default; any other event type has none until `modules` turns them on. Re-run setup after upgrading and after switching a feature on. There is nothing to backfill: a conference that already has registrations needs only its agenda (`community-agent agenda import`).
+
+Two things to do before the conference day goes live:
+
+- **A `conference` with `registration: false` and no `import` now fails config validation.** `talkCheckin` is on by default for a conference and it needs `registration` or `import` (there must be a list of people to check in). A Plan 1 conference that turned both off must either turn one back on (`modules: { registration: true }`, or `modules: { import: true }` if the list comes from a CSV), or switch the conference-day features off (`modules: { talkCheckin: false, ratings: false, missedScans: false }`).
+- **Run `setup` before you deploy.** The conference-day tables do not exist until `community-agent setup` has made them, so `/api/day` answers 500 on a conference whose database has not been through setup.

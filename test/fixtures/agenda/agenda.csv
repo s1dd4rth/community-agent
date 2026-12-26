@@ -1,0 +1,7 @@
+﻿Hall, Date, Start, END,Title,Kind,Speakers,Speaker Emails
+Hall A,2027-03-14,09:30,10:15,Opening,keynote,Asha Rao,asha@example.org
+hall a,2027-03-14,10:30,11:15,Shipping a small API,talk,Asha Rao; Ben Cole,;ben@example.org
+HALL  A,,11:15,11:30,Tea,break,,
+Hall B,2027-03-14,10:30,11:15,Quiet room talk,talk,Dev Menon,x@gmail.con
+Hall B,2027-03-14,12:00,11:00,Backwards,talk,,
+Hall B,2027-03-14,14:00,14:45,Two Priyas,talk,Priya R; priya  r; Priya-R,

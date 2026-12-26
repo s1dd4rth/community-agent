@@ -175,3 +175,18 @@ test('m5: an invalid config is reported once per process, and still switches not
     else process.env.COMMUNITY_CONFIG_JSON = before
   }
 })
+
+test('the six conference-day features are pre-ticked for a conference only, with their needs', () => {
+  const ids = ['agenda', 'talkCheckin', 'ratings', 'missedScans', 'speakers', 'crew']
+  const conf = presetModules('conference')
+  for (const id of ids) {
+    assert.equal(conf[id], true, id)
+    assert.equal(presetModules('meetup')[id], false, id)
+    assert.equal(presetModules('hackathon')[id], false, id)
+  }
+  assert.deepEqual(FEATURES.find((f) => f.id === 'agenda').tables, ['halls', 'sessions'])
+  // Talk check-in needs an agenda, and somebody registered to check in.
+  assert.throws(() => resolveModules('conference', { agenda: false }), /talkCheckin needs agenda/)
+  assert.throws(() => resolveModules('meetup', { talkCheckin: true, agenda: true, registration: false }), /needs registration or import/)
+  assert.throws(() => resolveModules('conference', { talkCheckin: false }), /ratings needs talkCheckin/)
+})

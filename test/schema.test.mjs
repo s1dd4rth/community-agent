@@ -39,7 +39,7 @@ function adapter(pg) {
 }
 
 const EXPECTED = [
-  'coach_reviews', 'feedback', 'judges', 'mentor_notes', 'participants',
+  'coach_reviews', 'feedback', 'halls', 'sessions', 'judges', 'mentor_notes', 'participants',
   'presence_log', 'proposals', 'registrations', 'repo_access', 'repos',
   'reviews', 'scan_rejects', 'scans', 'scores', 'stations', 'team_events', 'teams',
 ]
@@ -55,6 +55,8 @@ test('the whole schema applies to an empty database', { skip: !PGlite && 'pglite
     await S.ensureJudgingSchema()
     await S.ensureFeedbackSchema()
     await S.ensureModuleSchema({ mentorNotes: true, coach: true })
+    await S.ensureAgendaSchema()
+    await S.ensureAgendaSchema()    // a setup path that runs again
 
     const rows = await sql`
       select table_name from information_schema.tables

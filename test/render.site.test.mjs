@@ -438,3 +438,39 @@ test('an album is a link on the event page, and absent leaves no trace', () => {
   assert.doesNotMatch(page('without'), /Photos from the day/)
   assert.equal(out.events.find((e) => e.slug === 'with').type, 'meetup', 'type defaults to meetup')
 })
+
+test('an object agenda renders as a running order derived from its sessions', () => {
+  const site = readSite({
+    site: { name: 'Riverside Makers', url: 'https://example.org' },
+    events: [{
+      slug: 'riverside-conf-27', type: 'conference', title: 'Riverside Conf 2027', start: '2027-04-17',
+      agenda: {
+        halls: [{ key: 'main', name: 'Main Hall' }, { key: 'studio', name: 'Studio' }],
+        sessions: [
+          { hall: 'studio', start: '10:00', end: '10:45', title: 'Second talk' },
+          { hall: 'main', start: '09:30', end: '10:00', title: 'Welcome' },
+          { hall: 'main', start: '10:45', end: '11:15', title: 'Tea', kind: 'break' },
+        ],
+      },
+    }],
+  }, '2027-03-01')
+  const e = site.events[0]
+  assert.deepEqual(e.agenda.map((a) => a.title), ['Welcome', 'Second talk', 'Tea'])
+  assert.equal(e.agenda[0].at, '09:30 – 10:00')
+  assert.equal(e.agenda[1].detail, 'Studio')
+  const page = eventPage(e, site.site)
+  assert.match(page, /Running order/)
+  assert.match(page, /Second talk/)
+  assert.match(page, /Tea/)
+})
+
+test('one hall adds no hall name to the running order', () => {
+  const site = readSite({
+    site: { name: 'Riverside Makers', url: 'https://example.org' },
+    events: [{
+      slug: 'one-hall', title: 'One Hall', start: '2027-04-17',
+      agenda: { halls: [{ key: 'main', name: 'Main Hall' }], sessions: [{ hall: 'main', start: '09:30', end: '10:00', title: 'Welcome' }] },
+    }],
+  }, '2027-03-01')
+  assert.equal(site.events[0].agenda[0].detail, null)
+})

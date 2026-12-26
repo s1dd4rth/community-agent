@@ -20,6 +20,11 @@ a clone. `--help` after any command prints its options.
 | `event add` | Adds an event to `community.config.js`. | No |
 | `setup` | Creates the tables the config's events need. Re-run after switching a feature on. | No |
 | `import --event <slug> --csv <file> --map <name>` | Adds ticketing buyers as registrations. Dry run unless `--commit`. | No, but it writes rows: show the dry run first |
+| `agenda import --event <slug> --from <config\|csv\|sessionize>` | Loads halls, sessions and speakers. Dry run unless `--commit`. | No, but it writes rows: show the dry run first |
+| `crew add`, `crew list`, `crew revoke <id>` | Makes, lists and stops crew links. | No, but a link is a credential |
+| `people import --event <slug> --kind volunteer --file <csv>` | Adds volunteers; a hall gets a crew link. Dry run unless `--commit`. | No |
+| `missed --event <slug>` | Lists missed-scan reports; `--accept <id>` or `--decline <id>` decides one. | No |
+| `posters --event <slug> [--out <dir>]` | Writes the hall poster SVGs. | No |
 | `status [--event <slug>]` | Per-event figures, each with its total. | No |
 | `send --event <slug> --template <name> --to <segment>` | Emails one segment. Dry run unless `--send --confirm <N>`. | **Yes** |
 | `mail:test <address>` | One test message to one address. | Yes, to that address |
@@ -86,6 +91,40 @@ you would need in order to.
 
 If a human has approved an action once, that approval covers that action, not
 the next one like it.
+
+## Talk check-in and the conference day
+
+The rules the code enforces, which you must not work around:
+
+- **Never refuse a scan.** A scan with a valid pass and a valid hall code is stored whatever the
+  time. The reply says `early`, `late`, `between` or `ok`, never an error. Do not add a check that
+  rejects one.
+- **Count talks, not minutes.** Attendance is "checked in to the talk". Minutes are reported and
+  never gate anything.
+- **No remote check-in.** Only a signed hall code from a poster is stored from an attendee's pass,
+  and the day app has no manual hall picker. Do not add a way to check in from home. Only a crew
+  link (server-set, one hall) can record a scan without a code.
+- **Crew phones never lose a scan.** They queue scans on the device and resend them with the same id
+  until the server acknowledges them, and a retried id is stored once. Do not treat a delayed scan as
+  missing; check again after the phone is back on the network.
+- **Crew mode.** A hall crew screen is in IN or OUT, shown as a full-width coloured band, and says
+  so in words when OUT is selected before the session has started. Never describe it as a bug when
+  a crew phone was in the wrong mode: the scan was stored and the report is the fix.
+- **Re-import never revokes.** `agenda import` withdraws only rows of its own source and never
+  deletes. `people import` never revokes or re-issues a crew link, and a volunteer moved to another
+  hall keeps the old link live until a person runs `crew revoke`.
+- **Missed reports are decided one at a time**, from the talk and the note. There is no accept-all.
+
+On the day, without asking, you may run `status`, `missed` (list only), `crew list`,
+`agenda import` and `people import` as dry runs, and read anything. You must ask a human before:
+
+- any `--commit` (show the dry run's counts first),
+- `crew add` (it mints a credential: anyone holding the link can scan for that hall),
+- `crew revoke` (it stops a hall manager's phone at once, mid-session),
+- `missed --accept` or `--decline`,
+- any `--send`, with the count and the preview, as below.
+
+If a human approved one of these, that covers that one action, not the next like it.
 
 ## Before you send anything to people
 
