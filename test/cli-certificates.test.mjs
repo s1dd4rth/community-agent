@@ -320,7 +320,9 @@ test('the sample PDF uses a stand-in name, not a real one', async () => {
 })
 
 // ── top-ups: an address that already got an email and now holds more passes ──
-const ARIAL = '/System/Library/Fonts/Supplemental/Arial.ttf'
+// A TTF with Latin Extended: Arial on macOS, DejaVu Sans on the Ubuntu CI runners.
+const ARIAL = ['/System/Library/Fonts/Supplemental/Arial.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']
+  .find((f) => existsSync(f)) ?? '/System/Library/Fonts/Supplemental/Arial.ttf'
 const subjectsOf = (m) => urlsIn(m.text).map((l) => new URL(l).searchParams.get('u'))
 
 test('a pass that needed a font is emailed once the font is set: the address is topped up, not skipped', { skip: !existsSync(ARIAL) && 'no system TTF with Latin Extended' }, async () => {
@@ -420,7 +422,7 @@ const JPG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP/////////////////////
 const put = (...parts) => { mkdirSync(join(dir, ...parts.slice(0, -1)), { recursive: true }); writeFileSync(join(dir, ...parts), JPG) }
 const inDir = async (fn) => { const was = process.cwd(); process.chdir(dir); try { await fn() } finally { process.chdir(was) } }
 
-test('the dry run warns, naming the config key, about an asset outside assets/', async () => {
+test('the dry run warns, naming the config key, about an asset outside assets/', { skip: !existsSync(ARIAL) && 'no system TTF with Latin Extended' }, async () => {
   await door(await register('asha@example.org', 'Asha Rao'))
   put('assets', 'bg.jpg'); put('art', 'sign.jpg')
   mkdirSync(join(dir, 'fonts'))
