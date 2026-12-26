@@ -1,0 +1,13 @@
+subject: Your {{event_title}} badge, and the photos
+
+Hi {{first_name}},
+
+Thank you for being at {{event_title}}. Two links to keep.
+
+The event photos:
+{{album_url}}
+
+Your Google Developer badge:
+{{badge_url}}
+
+To stop hearing from us: {{unsubscribe_url}}

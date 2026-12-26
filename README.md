@@ -86,7 +86,10 @@ at the example: `COMMUNITY_CONFIG=community.config.example.js npm run demo`. Eve
 and every address ends `@example.org`. No database, no configuration, nothing
 to clean up afterwards — the Postgres is compiled to WebAssembly and runs
 inside the process, so it resets every time you stop it. Open `/` for the tour:
-it lists each event with its checked-in-of-registered count, and prints the
+it opens with three short walks, one each for the meetup, the conference and the
+hackathon, each ending at that event's post-event report (`/demo/report?event=<slug>`,
+the same text `community-agent report` prints). The conference walk includes a
+certificate PDF. Below them it lists each event with its checked-in-of-registered count, and prints the
 station tokens and judge code it minted, because a demo that describes a
 credential which does not work is worse than no demo.
 
@@ -253,6 +256,16 @@ A provider whose key is missing is an error, never a quiet fall back to
 `console`: that would look exactly like a successful send. `mail:test` sends
 one message to check the setup end to end.
 
+## Using it with an agent
+
+Five Claude Code skills in [`.claude/skills/`](.claude/skills) drive the usual jobs through the CLI:
+`community-setup`, `import-attendees`, `send-email`, `run-the-day` and `close-out`. Open the repository
+in Claude Code and ask, for example, "close out riverside-conf-27". Each skill is a short list of
+commands, and each says never to send without your yes to the printed count, to send the test copy to
+your own address first, and never to message a contact list by WhatsApp or SMS. The rules an agent
+follows are in [`AGENTS.md`](AGENTS.md); `test/skills.test.mjs` fails if a skill names a command or flag
+that does not exist.
+
 ## Not in this version
 
 Said plainly, so nobody plans an event around something that is not here:
@@ -315,7 +328,7 @@ shipped once.
 | `/ops` | the floor: who is in, what is collected, what is going wrong |
 | `/judge` | a scorecard, filled in standing at a team's table |
 | `/print` | badges, table cards, role cards, certificates |
-| `/feedback?c=…&s=…` | what a participant opens from the thank-you mail |
+| `/feedback?k=reg:<id>&s=…` | what an attendee opens from the thank-you mail (a hackathon's `?c=<code>&s=…` links still work) |
 | `/feedback/summary` | what the answers say |
 | `/agenda`, `/faq`, … | whatever pages you wrote in `content.pages` |
 
@@ -747,6 +760,7 @@ revokes or re-issues one. Then email either group, dry run first:
 ```sh
 community-agent people import --event riverside-conf-27 --kind volunteer --file volunteers.csv --commit
 community-agent send --event riverside-conf-27 --template speaker-welcome --to speakers
+community-agent send --event riverside-conf-27 --template volunteer-welcome --to volunteers --test you@example.org
 community-agent send --event riverside-conf-27 --template volunteer-welcome --to volunteers --send --confirm 25
 ```
 
@@ -782,9 +796,13 @@ single Vercel function via `api/index.js` — one function for every route,
 because the Hobby plan allows twelve and a file per endpoint hits that ceiling
 immediately.
 
-`vercel.json` carries `includeFiles: dist/**`. The built app is read from disk
+`vercel.json` carries `includeFiles: {dist,assets}/**`. The built app is read from disk
 with `readFileSync`, and Vercel's bundler traces imports rather than computed
-paths, so a path assembled at runtime is not something it can see.
+paths, so a path assembled at runtime is not something it can see. The same goes
+for certificate files: a font, background or signature named in
+`events[i].certificates` must live under `assets/` in the project, or its
+certificate links answer 404 on the deployment (the `certificates` dry run warns
+about any that do not).
 
 **It has been deployed** — the buildathon-agent demo linked at the top is it, and the
 first deploy 500'd on every route for exactly the reason in the quick start:
@@ -800,6 +818,51 @@ for days, so every signed link was rejected and the demo advertised a feedback
 page that told each visitor their link was invalid), then a config section added
 in the repository while the deployed `COMMUNITY_CONFIG_JSON` still predated it,
 leaving the new pages silently empty.
+
+### Deploy your own: Vercel and Neon
+
+Replace `<your-project>` below with the name you want for your Vercel project.
+The repository is public, so you can import it into your own Vercel account;
+nothing here needs the maintainers.
+
+**A public demo.** No database, no secrets.
+
+1. In Vercel, import the repository (or run `vercel` from a clone) and name the
+   project `<your-project>`. The framework preset is "Other"; `vercel.json`
+   already routes everything to the one function and bundles `dist/**` and
+   `assets/**` (keep any certificate font, background or signature image under
+   `assets/`), and the build command is `npm run build`.
+2. Set one environment variable, `DEMO_MODE=1`, and nothing else. Do not set
+   `DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, `MAIL_PROVIDER`, mail keys or
+   `COMMUNITY_CONFIG_JSON`.
+3. Deploy. With no config of its own the demo shows
+   `community.config.example.js`, with invented people at `@example.org`. In
+   demo mode the app always uses its own admin token, `demo-admin-do-not-reuse`,
+   and the `console` mail provider, even if real values are in the environment,
+   so it cannot email anyone. The data lives in the function's memory and
+   resets on a cold start; that is the point.
+4. Open `https://<your-project>.vercel.app/`, and check that the tour shows
+   `demo-admin-do-not-reuse` and that its certificate link returns a PDF.
+
+**A real event.** `DEMO_MODE` must be unset.
+
+1. Create a Neon project and copy its `postgres://` connection string.
+2. Locally, run `npx community-agent init --where neon --database-url '<string>'`
+   and then `npm run setup`, which creates the tables.
+3. Set these in the Vercel project's environment:
+
+   | Variable | Needed for |
+   |---|---|
+   | `DATABASE_URL` | the Neon connection string. Always. |
+   | `COMMUNITY_CONFIG_JSON` | the whole config as JSON. Always: `community.config.js` is gitignored and never reaches the deployment. Set it again whenever the config changes. |
+   | `ADMIN_TOKEN` | the organiser's credential. Always. |
+   | `BADGE_SECRET` | signs passes and every emailed link (feedback, team, certificate, crew). Its own value, never the admin token. Always. |
+   | `MAIL_PROVIDER` and its key | only if you send mail from the deployment. `resend` needs `RESEND_API_KEY`; `smtp` needs `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_SECURE`. Leave `MAIL_PROVIDER` unset to use `mail.provider` from the config. |
+   | `GITHUB_TOKEN`, `GITHUB_ORG` | hackathon team repositories. |
+   | `GEMINI_API_KEY` | only if `coach.provider` is `gemini`. |
+
+4. Deploy, then run the email commands (`send`, and `certificates --event <slug> --kind <kind> --send --confirm <N>`) from your
+   own machine with the same `DATABASE_URL`, dry run first.
 
 ## Three rules the code enforces
 
