@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { forEvent, withEvent } from '../lib/events.jsx'
 import { useTokenField } from '../lib/useTokenField.js'
 
 // The operations screen. Read standing up, usually while somebody is asking you
@@ -65,7 +66,7 @@ function ageText(at) {
   return `${Math.round(secs / 60)} minutes ago`
 }
 
-export default function Ops() {
+function Ops({ event }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) || '')
   const tok = useTokenField()
   const [authError, setAuthError] = useState(null)
@@ -79,7 +80,7 @@ export default function Ops() {
 
   const load = useCallback(async (tk) => {
     try {
-      const r = await fetch('/api/ops', { headers: { Authorization: `Bearer ${tk}` } })
+      const r = await fetch(withEvent('/api/ops', event), { headers: { Authorization: `Bearer ${tk}` } })
       if (r.status === 401) {
         sessionStorage.removeItem(KEY)
         setToken('')
@@ -99,7 +100,7 @@ export default function Ops() {
       if (lastGood.current) setStale(String(err.message || err))
       else setAuthError('Could not load. Check the connection and try again.')
     }
-  }, [])
+  }, [event])
 
   useEffect(() => {
     if (!token) return undefined
@@ -295,3 +296,6 @@ export default function Ops() {
     </div>
   )
 }
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Ops, 'scanKinds', 'Ops', 'dark')

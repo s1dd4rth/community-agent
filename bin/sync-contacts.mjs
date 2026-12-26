@@ -21,7 +21,7 @@
 import { loadEnv } from '../lib/env.js'
 loadEnv()
 
-import { db } from '../lib/db.js'
+import { db, openDb, closeDb } from '../lib/db.js'
 import { ensureAudience, listContacts, addContact, splitName, listAudiences, pushable } from '../lib/mail/contacts.js'
 import { optOut, countOptOuts, optedOut } from '../lib/optouts.js'
 import { loadSiteConfig } from '../lib/config.js'
@@ -44,7 +44,7 @@ const named = process.argv.includes('--audience')
 // The failure is invisible in the output unless the output names it.
 if (!named) {
   console.error('No community name: site.name is not in the config and --audience was not given.')
-  console.error('Set HACKATHON_CONFIG to your config file, or pass --audience "Your Community".')
+  console.error('Set COMMUNITY_CONFIG to your config file, or pass --audience "Your Community".')
   console.error('Refusing to guess, because guessing here splits the list in two.')
   process.exit(1)
 }
@@ -57,6 +57,7 @@ if (!ctx.apiKey) {
   process.exit(1)
 }
 
+await openDb()
 const sql = db()
 
 // What the account actually allows, asked rather than assumed. Audience limits
@@ -178,3 +179,4 @@ if (optOutFailed.length) {
   for (const f of optOutFailed) console.log(`   ${f.email} — ${f.why}`)
   process.exitCode = 1
 }
+await closeDb()

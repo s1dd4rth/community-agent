@@ -14,7 +14,7 @@ import { optOut, optedOut, partition, countOptOuts } from '../lib/optouts.js'
 import { send, sendBatch } from '../lib/mail/index.js'
 import { splitName, pushable, listContacts, listAudiences } from '../lib/mail/contacts.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 // Every non-transactional send now requires a signable unsubscribe link, so a
 // test that sends one needs a key. That the suite went red without this is the

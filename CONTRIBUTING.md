@@ -30,8 +30,8 @@ npm install
 npm test
 ```
 
-Nothing to set up first: the suite runs against `hackathon.config.example.js`
-via `HACKATHON_CONFIG`, because `hackathon.config.js` is yours and is not in the
+Nothing to set up first: the suite runs against `community.config.example.js`
+via `COMMUNITY_CONFIG`, because `community.config.js` is yours and is not in the
 repository. A test suite that goes red on a fresh clone teaches people that red
 is normal.
 
@@ -54,6 +54,6 @@ Do not put real participant data in a test, a fixture, an issue or a screenshot
 
 ## Scope
 
-Event-specific rules belong in `hackathon.config.js`, not in the code. If you
+Event-specific rules belong in `community.config.js`, not in the code. If you
 find yourself editing a module to change a track name, a scan kind or an award,
 that is a missing config field and the config is where the fix goes.

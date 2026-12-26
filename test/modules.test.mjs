@@ -53,7 +53,7 @@ const mentors = await import('../lib/mentors.js')
 const fakeConfig = async () => {
   const c = await import('../lib/config.js')
   c._resetForTests()
-  process.env.HACKATHON_CONFIG ||= 'hackathon.config.example.js'
+  process.env.COMMUNITY_CONFIG ||= 'community.config.example.js'
 }
 
 test('points-only is allowed — it used to silently do nothing', async () => {
@@ -64,8 +64,8 @@ test('points-only is allowed — it used to silently do nothing', async () => {
     return Promise.resolve([{ id: 9, at: 'now' }])
   })
   const cfg = (await import('../lib/config.js'))
-  const full = Object.fromEntries((await cfg.loadConfig()).rubric.dimensions.map((d) => [d.id, 4]))
-  const r = await mentors.save('T', { author: 'M', note: '', points: full })
+  const full = Object.fromEntries((await cfg.loadConfig()).events.find((e) => e.slug === 'build-for-good-27').rubric.dimensions.map((d) => [d.id, 4]))
+  const r = await mentors.save('T', { author: 'M', note: '', points: full, eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, true)
   _resetForTests()
 })
@@ -73,7 +73,7 @@ test('points-only is allowed — it used to silently do nothing', async () => {
 test('a partial rating is refused, not stored as a low score', async () => {
   await fakeConfig()
   _setDbForTests(() => Promise.resolve([]))
-  const r = await mentors.save('T', { author: 'M', note: 'ok', points: { impact: 5 } })
+  const r = await mentors.save('T', { author: 'M', note: 'ok', points: { impact: 5 }, eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, false)
   assert.match(r.error, /Set every dimension or none/)
   _resetForTests()
@@ -82,7 +82,7 @@ test('a partial rating is refused, not stored as a low score', async () => {
 test('an empty note with no points is refused with a usable message', async () => {
   await fakeConfig()
   _setDbForTests(() => Promise.resolve([]))
-  const r = await mentors.save('T', { author: 'M', note: '   ' })
+  const r = await mentors.save('T', { author: 'M', note: '   ', eventSlug: 'build-for-good-27' })
   assert.equal(r.ok, false)
   assert.match(r.error, /write a note, or set all the points/)
   _resetForTests()
@@ -105,12 +105,26 @@ test('a team that errors stays due and is reported, never dropped silently', asy
     if (q.includes('from teams t')) return Promise.resolve(calls++ === 0 ? rows : rows)
     return Promise.resolve([{ id: 1, iteration: 1, at: 'now' }])
   })
-  const errors = []
-  const res = await coach.sweep(async () => { throw new Error('model timeout') },
-    { onError: (code, e) => errors.push([code, e.message]) })
-  assert.equal(res.reviewed, 0)
-  assert.equal(res.failed, 1)
-  assert.equal(errors[0][0], 'A')
-  assert.ok(res.remaining >= 1, 'still due, so the next run picks it up')
-  _resetForTests()
+  // The example hackathon with its coach switched on: the coach is off in the
+  // example, and naming an event with it off is refused before any review.
+  const cfg = await import('../lib/config.js')
+  const { default: example } = await import('../community.config.example.js')
+  const withCoach = structuredClone(example)
+  const hack = withCoach.events.find((e) => e.slug === 'build-for-good-27')
+  hack.modules = { ...hack.modules, coach: true }
+  cfg._resetForTests()
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(withCoach)
+  try {
+    const errors = []
+    const res = await coach.sweep(async () => { throw new Error('model timeout') },
+      { eventSlug: 'build-for-good-27', onError: (code, e) => errors.push([code, e.message]) })
+    assert.equal(res.reviewed, 0)
+    assert.equal(res.failed, 1)
+    assert.deepEqual(errors[0], ['A', 'model timeout'])
+    assert.ok(res.remaining >= 1, 'still due, so the next run picks it up')
+  } finally {
+    delete process.env.COMMUNITY_CONFIG_JSON
+    cfg._resetForTests()
+    _resetForTests()
+  }
 })

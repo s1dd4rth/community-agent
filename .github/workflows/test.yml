@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  # Runs on a fresh checkout with no hackathon.config.js and no .env, which is
+  # Runs on a fresh checkout with no community.config.js and no .env, which is
   # the state every new contributor is in and the one a working directory can
   # never reproduce. Two bugs got as far as a published repository because they
   # were invisible on the machine that wrote them: the suite went red on clone
@@ -43,7 +43,7 @@ jobs:
       - name: the documented commands, in the documented order
         run: |
           cp .env.example .env
-          cp hackathon.config.example.js hackathon.config.js
+          cp community.config.example.js community.config.js
           printf 'DATABASE_URL=postgres://u:p@db.example.invalid/none\nADMIN_TOKEN=ci\nBADGE_SECRET=0123456789abcdef0123\n' > .env
           # setup must get far enough to TRY the database. Reaching a connection
           # error proves .env was read; "DATABASE_URL is not set" proves it was not.
@@ -111,8 +111,14 @@ jobs:
           # Every local part in that file is a placeholder: a@, x@, asha@. No
           # mailbox belonging to a person appears in it, and this is the one
           # file where that is checked by reading rather than by grep.
+          #
+          # The typo checks in the import, register and agenda tests need the
+          # same thing, and they use placeholder local parts (x@, n@, name@,
+          # typo@) or deliberate typo domains (gmail.con, gmial.com, .om). The
+          # filter lets exactly those through, plus fake Neon connection
+          # strings (user@ep-....neon.tech). A real name at a real domain still fails.
           hits=$(git grep -hEoi '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}' \
             -- . ':(exclude).github/workflows/*' ':(exclude)test/email.test.mjs' \
-            | grep -Evi 'example\.(org|com|test|invalid)|@x\b|a@b\.c|d@e\.f|localhost|noreply@|your-' || true)
+            | grep -Evi 'example\.(org|com|net|test|invalid)|@x\b|a@b\.c|d@e\.f|localhost|noreply@|your-|^(a|b|n|x|name|typo|real\.person|a\.b\+c)@|@(gmial|navor)\.|\.(con|om|cmo)$|@ep-[a-z-]+\.neon\.tech$' || true)
           if [ -n "$hits" ]; then echo "::error::real addresses: $hits"; exit 1; fi
           echo "clean"

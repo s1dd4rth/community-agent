@@ -8,7 +8,7 @@ import { isBuilt } from '../lib/http/spa.js'
 // not build — a contributor working on the API should not have to install a
 // front-end toolchain to run the suite, and CI checks that promise. So the
 // assertions branch on isBuilt() rather than assuming either state.
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 
 const GET = (path) => handle(new Request(`https://example.org${path}`))
@@ -116,9 +116,9 @@ test(
 test('each screen is titled with what it is and whose event it is', {
   skip: !isBuilt() && 'run `npm run build` to exercise this',
 }, async () => {
-  // The built shell says "buildathon", the software's name. A deployment's
-  // tab should say what the reader runs instead — here, the example event.
+  // The built shell says "community-agent", the software's name. A deployment's
+  // tab should say what the reader runs instead — here, the example community.
   const scan = await (await GET('/scan')).text()
-  assert.match(scan, /<title>Scanner · Build for Good 2027<\/title>/)
-  assert.doesNotMatch(scan, /<title>buildathon/)
+  assert.match(scan, /<title>Scanner · Riverside Makers<\/title>/)
+  assert.doesNotMatch(scan, /<title>(buildathon|community-agent)/)
 })

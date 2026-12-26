@@ -1,0 +1,20 @@
+{
+  "sessions": [
+    { "id": 101, "title": "Opening keynote", "startsAt": "2027-03-14T09:30:00", "endsAt": "2027-03-14T10:15:00", "isServiceSession": false, "roomId": 11, "speakers": ["aaaa1111-0000-4000-8000-000000000001"] },
+    { "id": 102, "title": "Shipping a small API", "startsAt": "2027-03-14T10:30:00", "endsAt": "2027-03-14T11:15:00", "isServiceSession": false, "roomId": 11, "speakers": ["aaaa1111-0000-4000-8000-000000000002"] },
+    { "id": 103, "title": "Testing without fear", "startsAt": "2027-03-14T10:30:00", "endsAt": "2027-03-14T11:15:00", "isServiceSession": false, "roomId": 12, "speakers": ["aaaa1111-0000-4000-8000-000000000001"] },
+    { "id": 104, "title": "Tea break", "startsAt": "2027-03-14T11:15:00", "endsAt": "2027-03-14T11:30:00", "isServiceSession": true, "roomId": 11, "speakers": [] },
+    { "id": 105, "title": "Panel: building in the open", "startsAt": "2027-03-14T14:00:00", "endsAt": "2027-03-14T14:45:00", "isServiceSession": false, "roomId": 11, "speakers": ["aaaa1111-0000-4000-8000-000000000002", "aaaa1111-0000-4000-8000-000000000003"] },
+    { "id": 106, "title": "Hands-on: first deploy", "startsAt": "2027-03-14T15:00:00", "endsAt": "2027-03-14T16:30:00", "isServiceSession": false, "roomId": 12, "speakers": ["aaaa1111-0000-4000-8000-000000000003"] },
+    { "id": 107, "title": "Waiting for a slot", "startsAt": null, "endsAt": null, "isServiceSession": false, "roomId": null, "speakers": ["aaaa1111-0000-4000-8000-000000000003"] }
+  ],
+  "speakers": [
+    { "id": "aaaa1111-0000-4000-8000-000000000001", "firstName": "Meera", "lastName": "Iyer", "fullName": "Meera Iyer", "tagLine": "Platform engineer", "bio": "Writes about boring infrastructure.", "profilePicture": "https://example.org/photos/meera.jpg" },
+    { "id": "aaaa1111-0000-4000-8000-000000000002", "firstName": "Tomas", "lastName": "Okafor", "fullName": "Tomas Okafor", "tagLine": "API designer", "bio": "Ships small things.", "profilePicture": null },
+    { "id": "aaaa1111-0000-4000-8000-000000000003", "firstName": "Lena", "lastName": "Park", "fullName": "Lena Park", "tagLine": "Community lead", "bio": null, "profilePicture": null }
+  ],
+  "rooms": [
+    { "id": 11, "name": "Main Hall", "sort": 0 },
+    { "id": 12, "name": "Studio", "sort": 1 }
+  ]
+}

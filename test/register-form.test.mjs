@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
 import { ensureSchema } from '../lib/schema.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 
 // Every domain resolves. What these tests exercise is the registration flow,
@@ -19,7 +19,7 @@ const { handle } = await import('../lib/http/app.js')
 _setResolverForTests({ resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] })
 const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
 
-const SLUG = 'making-things-people-keep'
+const SLUG = 'riverside-conf-27'
 const ORIGIN = 'https://example.org'
 
 let pg
@@ -182,4 +182,79 @@ test('registering for an event that does not exist is refused', async () => {
 test('a past event shows no form, because there is nothing to register for', async () => {
   const page = await (await GET('/events/what-testing-is-for')).text()
   assert.doesNotMatch(page, /<form class="register"/)
+})
+
+const api = (body) => handle(new Request(`${ORIGIN}/api/register`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+}))
+
+test('register refuses a typo once and accepts it when confirmed', async () => {
+  const body = { name: 'Typo Person', email: 'typo@gmail.con', event: SLUG }
+  const first = await api(body)
+  assert.equal(first.status, 422)
+  assert.deepEqual(await first.json(), { ok: false, error: 'email_typo', suggestion: 'typo@gmail.com' })
+  const [{ n: before }] = await rows("select count(*)::int as n from registrations where email='typo@gmail.con'")
+  assert.equal(before, 0, 'nothing recorded on the refusal')
+
+  const second = await api({ ...body, confirmEmail: true })
+  assert.equal(second.status, 200)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where email='typo@gmail.con'")
+  assert.equal(n, 1)
+
+  const fixed = await api({ ...body, email: 'typo@gmail.com' })
+  assert.equal(fixed.status, 200)
+})
+
+test('a registration from the form has source site and status confirmed', async () => {
+  const r = await api({ name: 'Site Person', email: 'site@example.org', event: SLUG })
+  assert.equal(r.status, 200)
+  const [row] = await rows("select source, status from registrations where email='site@example.org'")
+  assert.deepEqual({ ...row }, { source: 'site', status: 'confirmed' })
+})
+
+test('the server-rendered form refuses x@college.edu.con once and accepts it when confirmed', async () => {
+  const typed = 'x@college.edu.con'
+  const first = await submit({ name: 'Edu Person', email: typed }, { 'x-forwarded-for': '7.7.7.7' })
+  assert.equal(first.status, 303)
+  const loc = first.headers.get('location')
+  assert.match(loc, /e=email_typo/)
+  assert.match(decodeURIComponent(loc), /suggest=x@college\.edu\.com/)
+  const [{ n: none }] = await rows("select count(*)::int as n from registrations where email=$$x@college.edu.con$$")
+  assert.equal(none, 0)
+
+  const second = await submit({ name: 'Edu Person', email: typed, confirmed: typed }, { 'x-forwarded-for': '7.7.7.7' })
+  assert.match(second.headers.get('location'), /r=ok/)
+  const [{ n }] = await rows("select count(*)::int as n from registrations where email=$$x@college.edu.con$$")
+  assert.equal(n, 1)
+})
+
+test('/api/register honours site.emailDomains, like the server-rendered form', async () => {
+  const saved = process.env.COMMUNITY_CONFIG_JSON
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify({
+    site: { name: 'Example Community', url: 'https://example.org', emailDomains: ['naver.com'] },
+    events: [{ slug: 'domains-evening', title: 'Domains', start: '2027-06-01' }],
+  })
+  try {
+    const r = await api({ name: 'Gm Person', email: 'name@gmial.com', event: 'domains-evening' })
+    assert.equal(r.status, 200, 'gmail is not in this community list, so no correction')
+    const typo = await api({ name: 'Nv Person', email: 'name@navor.com', event: 'domains-evening' })
+    assert.equal(typo.status, 422)
+    assert.equal((await typo.json()).suggestion, 'name@naver.com')
+  } finally {
+    if (saved === undefined) delete process.env.COMMUNITY_CONFIG_JSON
+    else process.env.COMMUNITY_CONFIG_JSON = saved
+  }
+})
+
+// m10. The app's /register chose among events with TEAMS while the server's
+// /api/register picks among events taking REGISTRATION, so the form could
+// offer an event the server refuses and omit one it accepts.
+test('m10: /register chooses its event by the same feature /api/register picks by', async () => {
+  const { readFileSync } = await import('node:fs')
+  const page = readFileSync(new URL('../src/pages/Register.jsx', import.meta.url), 'utf8')
+  const route = readFileSync(new URL('../lib/http/routes/roster.js', import.meta.url), 'utf8')
+  const client = page.match(/forEvent\(Register, '([^']+)'/)?.[1]
+  const server = route.match(/pickEvent\(.*?, asked, '([^']+)'\)/)?.[1]
+  assert.equal(server, 'registration')
+  assert.equal(client, server)
 })

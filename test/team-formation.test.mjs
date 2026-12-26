@@ -7,7 +7,7 @@ import { _setDbForTests, _resetForTests } from '../lib/db.js'
 // Until now `POST /api/teams` was admin-only, so the first thing a participant
 // does at an event was the one thing they could not do themselves.
 process.env.BADGE_SECRET = 'test-badge-secret-not-a-real-one'
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 
 let PGlite = null
 try { ({ PGlite } = await import('@electric-sql/pglite')) } catch { /* skipped below */ }

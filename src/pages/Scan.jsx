@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { forEvent, withEvent } from '../lib/events.jsx'
 import { useTokenField } from '../lib/useTokenField.js'
 import {
   getQueue, enqueue, resolveQueue, newScanId,
@@ -28,7 +29,7 @@ const btn = (extra = {}) => ({
   background: C.card, color: C.text, ...extra,
 })
 
-export default function Scan() {
+function Scan({ event }) {
   // A dedicated station token (localStorage) OR the signed-in staff session
   // (shared key) — a volunteer who logged in at /admin can scan straight away.
   const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || localStorage.getItem('ba_admin_token') || '')
@@ -76,7 +77,7 @@ export default function Scan() {
   const loadStation = useCallback(async (tk) => {
     setAuthError(null)
     try {
-      const res = await fetch('/api/scan/config', { headers: { Authorization: `Bearer ${tk}` } })
+      const res = await fetch(withEvent('/api/scan/config', event), { headers: { Authorization: `Bearer ${tk}` } })
       if (res.status === 401) {
         setAuthError('That station code isn’t valid.')
         localStorage.removeItem(TOKEN_KEY)
@@ -89,7 +90,7 @@ export default function Scan() {
       setStatusText(cfg.statusText || {})
       // Cache the roster so names still show, and repeats are still caught,
       // if the network drops mid-event.
-      fetch('/api/scan/roster', { headers: { Authorization: `Bearer ${tk}` } })
+      fetch(withEvent('/api/scan/roster', event), { headers: { Authorization: `Bearer ${tk}` } })
         .then((r) => r.json())
         .then((d) => { if (d.roster) setRoster(d.roster) })
         .catch(() => {})
@@ -102,7 +103,7 @@ export default function Scan() {
       localStorage.setItem(TOKEN_KEY, tk)
       setToken(tk)
     }
-  }, [])
+  }, [event])
 
   useEffect(() => {
     if (token && !station) loadStation(token)
@@ -114,7 +115,7 @@ export default function Scan() {
     if (!q.length || !navigator.onLine || !token) return
     setBusy(true)
     try {
-      const res = await fetch('/api/scan', {
+      const res = await fetch(withEvent('/api/scan', event), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ scans: q.slice(0, 200) }),
@@ -132,7 +133,7 @@ export default function Scan() {
     } finally {
       setBusy(false)
     }
-  }, [token])
+  }, [token, event])
 
   useEffect(() => {
     if (online) flush()
@@ -169,7 +170,7 @@ export default function Scan() {
 
       if (!navigator.onLine) return
       try {
-        const res = await fetch('/api/scan', {
+        const res = await fetch(withEvent('/api/scan', event), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
           body: JSON.stringify({ scans: [scan] }),
@@ -185,7 +186,7 @@ export default function Scan() {
         /* queued; the interval will retry */
       }
     },
-    [kind, token],
+    [kind, token, event],
   )
 
   // ── camera ──
@@ -285,7 +286,7 @@ export default function Scan() {
     const c = p.get('c')
     if (c) {
       record(c, p.get('s') || undefined, false)
-      window.history.replaceState({}, '', '/scan')
+      window.history.replaceState({}, '', withEvent('/scan', event))
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, kind])
@@ -305,7 +306,7 @@ export default function Scan() {
       return
     }
     try {
-      const res = await fetch(`/api/scan/search?q=${encodeURIComponent(q)}`, {
+      const res = await fetch(withEvent(`/api/scan/search?q=${encodeURIComponent(q)}`, event), {
         headers: { Authorization: `Bearer ${token}` },
       })
       const data = await res.json()
@@ -592,3 +593,6 @@ const KIND_FALLBACK = [
   { id: 'goodies', label: 'Goodie bag' },
   { id: 'certificate', label: 'Certificate' },
 ]
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Scan, 'scanKinds', 'Scanner', 'dark')

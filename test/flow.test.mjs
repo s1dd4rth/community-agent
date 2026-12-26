@@ -19,6 +19,7 @@ function fakeDb(answers = []) {
 }
 
 const { _setDbForTests, _resetForTests } = await import('../lib/db.js')
+const eventSlug = 'build-for-good-27'
 const withDb = async (sqlFake, fn) => {
   _setDbForTests(sqlFake)
   try { return await fn() } finally { _resetForTests() }
@@ -28,7 +29,7 @@ test('an "iterate" review must say what to change', async () => {
   const { review } = await import('../lib/review.js')
   await withDb(fakeDb([[{ id: 1 }], [{ id: 9, version: 2 }]]), async () => {
     await assert.rejects(
-      () => review('TEAM-001', { status: 'iterate', feedback: '   ' }),
+      () => review('TEAM-001', { status: 'iterate', feedback: '   ', eventSlug }),
       /must say what to change/,
     )
   })
@@ -37,21 +38,21 @@ test('an "iterate" review must say what to change', async () => {
 test('review rejects an unknown status', async () => {
   const { review } = await import('../lib/review.js')
   await withDb(fakeDb(), async () => {
-    await assert.rejects(() => review('TEAM-001', { status: 'looks-fine' }), /status must be one of/)
+    await assert.rejects(() => review('TEAM-001', { status: 'looks-fine', eventSlug }), /status must be one of/)
   })
 })
 
 test('removing somebody from a team requires a reason', async () => {
   const { removeMember } = await import('../lib/teams.js')
   await withDb(fakeDb(), async () => {
-    await assert.rejects(() => removeMember('T4G-0001', {}), /requires a reason/)
+    await assert.rejects(() => removeMember('T4G-0001', { eventSlug }), /requires a reason/)
   })
 })
 
 test('archiving a team requires a reason', async () => {
   const { archive } = await import('../lib/teams.js')
   await withDb(fakeDb(), async () => {
-    await assert.rejects(() => archive('TEAM-001', {}), /requires a reason/)
+    await assert.rejects(() => archive('TEAM-001', { eventSlug }), /requires a reason/)
   })
 })
 
@@ -60,6 +61,7 @@ test('archive refuses when a member has already arrived', async () => {
   await withDb(fakeDb([[{ id: 1, code: 'TEAM-001', name: 'X' }]]), async () => {
     const res = await archive('TEAM-001', {
       reason: 'no-show',
+      eventSlug,
       presentCheck: async () => [{ code: 'T4G-0009', name: 'Present Person' }],
     })
     assert.equal(res.refused, true)
@@ -74,7 +76,7 @@ test('an unchanged resubmission does not create a version', async () => {
     [{ id: 1, code: 'TEAM-001', status: 'submitted' }],
     [{ id: 7, version: 3, fields }],
   ]), async () => {
-    const r = await submit('TEAM-001', fields)
+    const r = await submit('TEAM-001', fields, { eventSlug })
     assert.equal(r.unchanged, true)
     assert.equal(r.version, 3)
   })
@@ -104,7 +106,7 @@ test('an invitation older than seven days reads as expired, not pending', async 
 test('a repo is only provisioned for a validated team', async () => {
   const { provision } = await import('../lib/repos/index.js')
   await withDb(fakeDb([[{ id: 1, code: 'TEAM-001', name: 'X', track: 't', status: 'submitted' }]]), async () => {
-    const r = await provision('TEAM-001', { org: 'o', token: 't' })
+    const r = await provision('TEAM-001', { org: 'o', token: 't', eventSlug })
     assert.equal(r.skipped, true)
     assert.match(r.reason, /not validated/)
   })

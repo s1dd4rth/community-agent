@@ -1,0 +1,13 @@
+subject: See you at {{event_title}}
+
+Hi {{first_name}},
+
+A reminder that {{event_title}} is coming up, and we are looking forward to
+seeing you.
+
+Your door pass, to open on your phone at the entrance:
+{{pass_url}}
+
+If you can no longer come, no need to reply; we will save the seat.
+
+To stop hearing from us: {{unsubscribe_url}}

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readContent, RESERVED } from '../lib/content.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 const { handle } = await import('../lib/http/app.js')
 const GET = (p) => handle(new Request(`https://example.org${p}`))
 
@@ -154,6 +154,11 @@ test('a static route always beats the content wildcard, whatever the order', asy
   const src = readFileSync(new URL('../src/App.jsx', import.meta.url), 'utf8')
   const paths = [...src.matchAll(/<Route\s+path="([^"]+)"/g)].map((m) => m[1])
   assert.ok(paths.includes('/:slug'), 'the content route is not in App.jsx any more')
+  // The screens are mapped from lib/screens.js rather than written out, so
+  // they are read from there — the same list App.jsx renders.
+  const { SCREENS } = await import('../lib/screens.js')
+  assert.match(src, /screensFor\(/, 'App.jsx no longer builds its screens from lib/screens.js')
+  paths.push(...Object.keys(SCREENS))
 
   const routes = paths.map((path) => ({ path }))
   const fixed = paths.filter((p) => p !== '/:slug' && p !== '*' && p !== '/')

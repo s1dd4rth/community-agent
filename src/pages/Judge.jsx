@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { forEvent, withEvent } from '../lib/events.jsx'
 import { useTokenField } from '../lib/useTokenField.js'
 
 // The scorecard, filled in standing up at a team's table with the team
@@ -50,7 +51,7 @@ function anchorFor(dimension, n) {
   return below ? dimension.anchors[below] ?? dimension.anchors[String(below)] : null
 }
 
-export default function Judge() {
+function Judge({ event }) {
   const [token, setToken] = useState(() => sessionStorage.getItem(KEY) || '')
   const tok = useTokenField()
   const [authError, setAuthError] = useState(null)
@@ -65,7 +66,7 @@ export default function Judge() {
 
   const load = useCallback(async (tk) => {
     try {
-      const r = await fetch('/api/judge', { headers: { Authorization: `Bearer ${tk}` } })
+      const r = await fetch(withEvent('/api/judge', event), { headers: { Authorization: `Bearer ${tk}` } })
       if (r.status === 401) {
         sessionStorage.removeItem(KEY)
         setToken('')
@@ -78,7 +79,7 @@ export default function Judge() {
     } catch {
       setAuthError('Could not load. Check the connection and try again.')
     }
-  }, [])
+  }, [event])
 
   useEffect(() => { if (token) load(token) }, [token, load])
 
@@ -92,7 +93,7 @@ export default function Judge() {
       const r = await fetch('/api/judge', {
         method: 'POST',
         headers: { 'content-type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ team_code: team.trim().toUpperCase(), values, notes: notes.trim() || null }),
+        body: JSON.stringify({ event: event || undefined, team_code: team.trim().toUpperCase(), values, notes: notes.trim() || null }),
       })
       const d = await r.json().catch(() => ({}))
       if (!r.ok || !d.ok) {
@@ -112,7 +113,7 @@ export default function Judge() {
       setBusy(false)
       setError('That did not save — you may have lost signal. Your scores are still here.')
     }
-  }, [team, values, notes, token, load])
+  }, [team, values, notes, token, load, event])
 
   if (!token) {
     return (
@@ -319,3 +320,6 @@ export default function Judge() {
     </div>
   )
 }
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Judge, 'judging', 'Judging', 'dark')

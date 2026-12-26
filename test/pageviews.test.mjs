@@ -149,7 +149,7 @@ test('A HEAD REQUEST IS NOT A READ', async () => {
   // GET, an uptime monitor polling the front page every minute would otherwise
   // add fourteen hundred imaginary reads a day — corrupting the counter in the
   // most flattering possible direction, which is the worst one.
-  process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+  process.env.COMMUNITY_CONFIG = 'community.config.example.js'
   process.env.MAIL_PROVIDER = 'console'
   const { handle } = await import('../lib/http/app.js')
   const O = 'http://x'

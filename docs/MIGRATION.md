@@ -278,3 +278,159 @@ The honest claim survives intact and should stay in the README: the designs are
 proven at a 1,031-registration event, and this implementation has still run
 none. Moving proven interface code across raises the odds; it does not make the
 platform battle-tested, and nothing here should be written as though it did.
+
+## From buildathon-agent
+
+`buildathon-agent` is now `community-agent`, a clean break with no compatibility
+layer. Three renames, and the old names are not read anywhere:
+
+- `hackathon.config.js` is now `community.config.js` (and `hackathon.config.example.js` is `community.config.example.js`).
+- `HACKATHON_CONFIG` is now `COMMUNITY_CONFIG`.
+- `HACKATHON_CONFIG_JSON` is now `COMMUNITY_CONFIG_JSON`.
+
+Rename your config file and set the new variables on your host before you deploy.
+
+The `.env` keys that change are the two above: `HACKATHON_CONFIG` becomes
+`COMMUNITY_CONFIG` and `HACKATHON_CONFIG_JSON` becomes `COMMUNITY_CONFIG_JSON`.
+Every other key (`DATABASE_URL`, `ADMIN_TOKEN`, `BADGE_SECRET`, the mail keys)
+keeps its name.
+
+### Reshaping the config: one event becomes `events[]`
+
+A buildathon-agent config ran one event from blocks at the top level. A
+community-agent config runs any number, so those blocks move inside an entry
+of `events[]`, and the archive's `site.events` joins them there. The old keys
+are refused by name — `event`, `tracks`, `rubric`, `awards`, `scanKinds`,
+`milestones`, `modules` at the top level, and `site.events` — each with
+"<key> moved into events[] — see docs/MIGRATION.md (From buildathon-agent)",
+rather than validating with no events and every feature quietly off.
+
+Before (buildathon-agent):
+
+```js
+export default {
+  event: { name: 'Build for Good 2027', start: '2027-03-06', end: '2027-03-07',
+           timezone: 'Asia/Kolkata', venue: 'Your College, Your City' },
+  site: {
+    name: 'Riverside Makers', url: 'https://example.org',
+    events: [{ slug: 'making-things-people-keep', title: 'Making things people keep', start: '2027-04-18', format: 'meetup' }],
+  },
+  tracks: [{ id: 'health', label: 'Health' }],
+  rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+  awards: { /* … */ },
+  scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+  modules: { milestones: true, mentorNotes: true, coach: false },
+  milestones: [ /* … */ ],
+  coach: { provider: 'echo' },
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+After (community-agent):
+
+```js
+export default {
+  timezone: 'Asia/Kolkata',
+  site: { name: 'Riverside Makers', url: 'https://example.org' },
+  events: [
+    {
+      slug: 'build-for-good-27', type: 'hackathon', title: 'Build for Good 2027',
+      start: '2027-03-06', end: '2027-03-07', venue: 'Your College, Your City',
+      tracks: [{ id: 'health', label: 'Health' }],
+      rubric: { round: 'expo', dimensions: [{ id: 'impact', label: 'Impact', weight: 1 }] },
+      awards: { /* … */ },
+      scanKinds: [{ id: 'checkin', label: 'Check-in' }],
+      modules: { milestones: true, mentorNotes: true, coach: false },
+      milestones: [ /* … */ ],
+      coach: { provider: 'echo' },
+    },
+    // What was site.events: each archive entry is an event too.
+    { slug: 'making-things-people-keep', type: 'meetup', title: 'Making things people keep', start: '2027-04-18' },
+  ],
+  mail: { from: 'Riverside Makers <hello@example.org>', provider: 'console' },
+}
+```
+
+`event.name` becomes the event's `title`, and it needs a `slug` (the address
+of its page and the value every row of its data carries). `event.timezone`
+becomes the top-level `timezone`, which an event may override with its own.
+`type` decides which features start ticked; `modules` changes them per event.
+Use the slug you choose here in the SQL below.
+
+### Upgrading a database that already has an event in it
+
+A buildathon-agent database ran one event, so its rows carry no event. Every
+event-specific table now has an `event_slug` column, and the upgrade adds it
+with the value `''` rather than guessing which event the rows belong to.
+
+1. **Re-run setup after upgrading** (`npm run setup`, or `community-agent setup`).
+   It adds the `event_slug` columns and the per-event unique indexes, and keeps
+   every row. Until it has run, the code asks for columns the database does not
+   have.
+2. **Give the old rows their event.** Rows with `event_slug = ''` belong to no
+   event, so no screen, count or command reaches them. That includes station
+   tokens and judge codes minted before the upgrade: every scanner and judging
+   request made with one, at any event and whether or not it names one, is
+   answered `403 { "ok": false, "error": "credential_needs_event", "message": … }`,
+   the message telling the organiser to issue a new one or backfill it. Nothing
+   is recorded. Either mint new ones for the event with `stations.mint()` and
+   `judging.addJudge()`, or give the old rows their event with the SQL below
+   (`stations` and `judges` are in the list). Old
+   feedback links for participants left at `''` stop working until those
+   participants are backfilled.
+
+   Pick the slug of the event in `community.config.js` that these rows belong
+   to, and run, for each table below that exists in your database:
+
+   ```sql
+   update <table> set event_slug = '<slug>' where event_slug = '';
+   ```
+
+   The tables: `registrations`, `participants`, `teams`, `team_events`,
+   `proposals`, `reviews`, `repos`, `stations`, `scans`, `scan_rejects`,
+   `presence_log`, `judges`, `scores`, `feedback`, `mentor_notes`,
+   `coach_reviews`.
+
+   Do it in one transaction, and count first
+   (`select count(*) from <table> where event_slug = ''`) so you can say how
+   many rows moved.
+
+### Upgrading to the conference-day features
+
+New tables, all created by `community-agent setup` (or `npm run setup`) and only for events that switch the feature on. Every one carries `event_slug text not null` and per-event uniques, so nothing here touches an existing row.
+
+| Feature | Tables |
+|---|---|
+| `agenda` | `halls`, `sessions` |
+| `talkCheckin` | `talk_scans`, `session_live` |
+| `ratings` | `talk_ratings` |
+| `missedScans` | `missed_scans` |
+| `speakers` | `speakers`, `session_speakers` |
+| `crew` | `crew_links`, `crew_log`, `volunteers` |
+
+`conference` events have all six on by default; any other event type has none until `modules` turns them on. Re-run setup after upgrading and after switching a feature on. There is nothing to backfill: a conference that already has registrations needs only its agenda (`community-agent agenda import`).
+
+Two things to do before the conference day goes live:
+
+- **A `conference` with `registration: false` and no `import` now fails config validation.** `talkCheckin` is on by default for a conference and it needs `registration` or `import` (there must be a list of people to check in). A Plan 1 conference that turned both off must either turn one back on (`modules: { registration: true }`, or `modules: { import: true }` if the list comes from a CSV), or switch the conference-day features off (`modules: { talkCheckin: false, ratings: false, missedScans: false }`).
+- **Run `setup` before you deploy.** The conference-day tables do not exist until `community-agent setup` has made them, so `/api/day` answers 500 on a conference whose database has not been through setup.
+
+### Feedback for every event type (Plan 3)
+
+`feedback` is now pre-ticked for **all three event types** (meetup, conference, hackathon), and its requirement changed from `needs: ['teams']` to `needsAny: ['registration', 'import', 'teams']`. This reverses Plan 1's Ruling 11 and restores the spec's "every event type". It is keyed on the attendee's pass, not on a participant code: the link is `<site>/feedback?k=reg:<id>&s=<signature>`, signed with `signScoped('feedback', …)`, and the event comes from the registration, never from the URL. The old `?c=<code>&s=…` links keep working for hackathons.
+
+- **A meetup or conference with `registration: false`, no `import`, and no teams now fails config validation**, because feedback is on by default and has nobody to ask. Turn one of those back on, or switch feedback off (`modules: { feedback: false }`).
+- **Re-run setup** (`community-agent setup`) so the `feedback` table exists for events that did not have it.
+- **Send the invitation with `community-agent send --template feedback --to checked-in`** (a `feedback` template ships with the package; the placeholder is `{{feedback_url}}`, one link per pass). It is recorded in the send ledger as `feedback:<event>`, and `/feedback/summary` counts those as `invited`. A hackathon's old rows recorded as `feedback` (kind with no event) are no longer counted: re-record them as `feedback:<slug>` if you want the old rate.
+- **Questions** come from `events[i].feedback.questions` (`{ ratings: [[id, label]], open: [[id, label]] }`) when set; otherwise the defaults, with the hackathon-only ones (mentors, judging) shown only when `teams` is on.
+- The summary now reports `invited` (ledger) and `checkedIn` (door, confirmed registrations only; `null` when check-in is off) beside the responses. `population` and `unattributed` are gone from the old per-code ledger count.
+
+### Re-run setup before deploying Plan 3 (certificates, badges, the send ledger)
+
+Plan 3 changed one table and added config, nothing else you must backfill.
+
+- **`mail_sends.subjects` (new column, text, nullable).** It records which passes an email carried, as a JSON array such as `["reg:10","reg:11"]`. A certificate email lists every pass an address holds, and this is how a later pass is told from a repeat: an address is mailed again (a "top-up") only when it now holds a pass its earlier email lacked. Every older row is null, read as "carried everything", so nobody already mailed is mailed twice. `community-agent setup` adds it (`alter table … add column if not exists`); the server never does. **Run `npm run setup` (or `community-agent setup`) before you deploy.** Until then ordinary sends and registration confirmations still work (they fall back to the old behaviour), but `community-agent certificates --send` refuses with "run `npm run setup` (or `community-agent setup`) first", and the report counts every certificate address already mailed as fully sent.
+- **`feedback` is pre-ticked with `needsAny: ['registration', 'import', 'teams']`**: see "Feedback for every event type (Plan 3)" above. A meetup-only or conference-only database has no `participants` table and the summary and report no longer need one.
+- **`certificates` (feature, conference only, needs `checkin` or `talkCheckin`).** Switched on per event with `modules: { certificates: true }` and configured under `events[i].certificates` (`kinds.participation | volunteer | speaker`, each with `title`, `wording`, `signatories`; `rule` for participation; optional `font`, backgrounds and signatures). It has no table of its own. A `volunteer` kind needs `crew` and a `speaker` kind needs `speakers`. Send with `community-agent certificates --event <slug> --kind <kind> [--send --confirm N]`; links are signed with `BADGE_SECRET`, which the server must have too.
+- **`badges` (feature, no event type pre-ticks it).** `events[i].badges` (`attendee`, `speaker`, `volunteer`: https links) and `events[i].album` put the badge and photo-album links into post-event emails. Config only, no table.
+- **`assets/`.** A Vercel deploy carries only `assets/**`, so a certificate font, background or signature referenced from anywhere else works on your machine and 404s on the server. Put those files under `assets/` in the project; `certificates` warns about any that are not.

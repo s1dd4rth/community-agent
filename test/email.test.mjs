@@ -1,6 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { shape, suggest, deliverable, COMMON } from '../lib/email.js'
+import { shape, deliverable } from '../lib/email.js'
+import { checkEmail, COMMON } from '../lib/email-check.js'
+
+// The near-miss behaviour these tests cover now lives in checkEmail.
+const suggest = (e, o) => checkEmail(e, o).suggestion ?? null
 
 const withMx = { resolveMx: async () => [{ exchange: 'mx.test', priority: 10 }] }
 const noMxButA = { resolveMx: async () => [], resolve4: async () => ['1.2.3.4'] }

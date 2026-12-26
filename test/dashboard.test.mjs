@@ -13,7 +13,7 @@ import { record } from '../lib/registrations.js'
 import { suggestTopic } from '../lib/topics.js'
 import { recordSend, ensureMailModel } from '../lib/mail/sends.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 

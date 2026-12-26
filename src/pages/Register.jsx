@@ -1,4 +1,5 @@
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useEffect, useRef } from 'react'
+import { forEvent } from '../lib/events.jsx'
 
 // Registration. The first thing anybody sees, and the one screen where every
 // extra question costs you people.
@@ -32,18 +33,31 @@ const field = {
   fontFamily: 'inherit', boxSizing: 'border-box',
 }
 
-export default function Register() {
+function Register({ event }) {
   const [form, setForm] = useState({ name: '', email: '', institution: '', phone: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
+  // Set when the server thinks the address has a typo; holds its suggestion.
+  const [typo, setTypo] = useState(null)
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
+  const suggestionButton = useRef(null)
+  // Move focus to the question when it appears, so a keyboard or screen-reader
+  // user lands on it instead of searching for what changed.
+  useEffect(() => { if (typo) suggestionButton.current?.focus() }, [typo])
 
-  const submit = useCallback(async (e) => {
-    e.preventDefault()
+  // Editing the address withdraws the question: it was about the old text.
+  const set = (k) => (e) => {
+    if (k === 'email') setTypo(null)
+    setForm((f) => ({ ...f, [k]: e.target.value }))
+  }
+
+  // `override` carries the answer to "did you mean": a replacement address, or
+  // confirmEmail to keep exactly what was typed.
+  const submit = useCallback(async (e, override = {}) => {
+    e?.preventDefault?.()
     const name = form.name.trim()
-    const email = form.email.trim()
+    const email = (override.email ?? form.email).trim()
     // Checked here so the message arrives without a round trip, and checked
     // again on the server because this one can be skipped.
     if (!name || !email) {
@@ -52,6 +66,7 @@ export default function Register() {
     }
     setBusy(true)
     setError(null)
+    setTypo(null)
     try {
       const r = await fetch('/api/register', {
         method: 'POST',
@@ -59,6 +74,10 @@ export default function Register() {
         body: JSON.stringify({
           name,
           email,
+          ...(override.confirmEmail ? { confirmEmail: true } : {}),
+          // The event this form is for: /register?event=<slug>, the only one
+          // that can take it, or the one chosen before the form appeared.
+          event: event || undefined,
           // Anything beyond name and email travels in payload, unmodified.
           // The registrations table keeps exactly what the form gave it.
           payload: {
@@ -68,6 +87,11 @@ export default function Register() {
         }),
       })
       const d = await r.json().catch(() => ({}))
+      if (d.error === 'email_typo' && d.suggestion) {
+        setBusy(false)
+        setTypo({ suggestion: d.suggestion, typed: email })
+        return
+      }
       if (!r.ok || !d.ok) {
         setBusy(false)
         setError(d.error === 'name_and_email_required'
@@ -80,7 +104,7 @@ export default function Register() {
       setBusy(false)
       setError('Could not reach us — you may be offline. Try again when you have signal.')
     }
-  }, [form])
+  }, [form, event])
 
   const page = (children) => (
     <div style={{ minHeight: '100vh', background: C.bg, color: C.text }}>
@@ -111,6 +135,38 @@ export default function Register() {
       <p style={{ color: C.dim, lineHeight: 1.6, margin: '0 0 26px' }}>
         Two things are required. The rest helps us plan and you can skip all of it.
       </p>
+
+      {typo && (
+        <div role="alert" style={{
+          background: '#fff8e1', border: '1px solid #f0d98c', padding: '12px 14px',
+          borderRadius: 8, marginBottom: 18, lineHeight: 1.55,
+        }}>
+          <p style={{ margin: '0 0 10px' }}>
+            Did you mean <strong>{typo.suggestion}</strong>?
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button" disabled={busy} ref={suggestionButton}
+              onClick={() => {
+                setForm((f) => ({ ...f, email: typo.suggestion }))
+                submit(null, { email: typo.suggestion })
+              }}
+              style={{ padding: '10px 14px', fontSize: 15, borderRadius: 8, border: 'none',
+                cursor: 'pointer', background: C.accent, color: '#fff' }}
+            >
+              Use {typo.suggestion}
+            </button>
+            <button
+              type="button" disabled={busy}
+              onClick={() => submit(null, { confirmEmail: true })}
+              style={{ padding: '10px 14px', fontSize: 15, borderRadius: 8,
+                border: `1px solid ${C.line}`, cursor: 'pointer', background: C.card, color: C.text }}
+            >
+              Keep {typo.typed}
+            </button>
+          </div>
+        </div>
+      )}
 
       {error && (
         <p role="alert" style={{
@@ -188,3 +244,6 @@ export default function Register() {
     </form>,
   )
 }
+
+// The event comes first: with several running the feature, the screen asks which.
+export default forEvent(Register, 'registration', 'Register', 'light')

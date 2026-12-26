@@ -11,7 +11,7 @@ import { _setDbForTests } from '../lib/db.js'
 import { ensureSchema } from '../lib/schema.js'
 import { suggestTopic, recentTopics, topicStats, MAX_TOPIC } from '../lib/topics.js'
 
-process.env.HACKATHON_CONFIG = 'hackathon.config.example.js'
+process.env.COMMUNITY_CONFIG = 'community.config.example.js'
 process.env.MAIL_PROVIDER = 'console'
 const { handle } = await import('../lib/http/app.js')
 const { _resetLimitsForTests } = await import('../lib/http/routes/documents.js')
