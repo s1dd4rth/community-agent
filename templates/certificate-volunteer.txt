@@ -1,0 +1,13 @@
+subject: Your certificate of appreciation from {{event_title}}
+
+Hi {{first_name}},
+
+Thank you for helping run {{event_title}}. The day worked because of volunteers
+like you, and this is our thanks in writing. Open the link to view your
+certificate of appreciation, then save or print it from your browser:
+
+{{certificate_urls}}
+
+If the link does not open, reply to this email and we will sort it out.
+
+To stop hearing from us: {{unsubscribe_url}}

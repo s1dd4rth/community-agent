@@ -162,6 +162,30 @@ export default {
           { hall: 'studio', start: '15:00', end: '16:30', title: 'Workshop: a repository that lasts', kind: 'workshop' },
         ],
       },
+
+      // Certificates, by kind. A participation rule counts the door and talks,
+      // never minutes: { door: true }, { talks: N }, { talks: N, of: 'all' },
+      // { anyOf: [...] } or { allOf: [...] }. Volunteer and speaker take no
+      // rule: every confirmed one gets a certificate. `wording` may use
+      // {{name}}, {{event_title}}, {{date}} and {{talks}}; `signature` and
+      // `background` are PNG or JPEG paths; `font` is a .ttf for names the
+      // standard PDF font cannot draw (Tamil, Devanagari).
+      certificates: {
+        // font: 'assets/fonts/NotoSans.ttf',
+        kinds: {
+          participation: {
+            rule: { anyOf: [{ door: true }, { talks: 3 }] },
+            title: 'Certificate of participation',
+            wording: '{{name}} took part in {{event_title}} on {{date}}.',
+            signatories: [{ name: 'A Organiser', role: 'Lead organiser' }],
+          },
+          volunteer: {
+            title: 'Certificate of appreciation',
+            wording: '{{name}} gave their time to {{event_title}} on {{date}}.',
+            signatories: [{ name: 'A Organiser', role: 'Lead organiser' }],
+          },
+        },
+      },
     },
     {
       // The hackathon. Everything below `before` is this event's own: its
