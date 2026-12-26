@@ -111,6 +111,23 @@ test('init --yes --type conference writes a config that validates and an .env wi
   } finally { await pg.close() }
 })
 
+test('init offers the conference features pre-ticked, and a meetup none of them', async () => {
+  const six = ['agenda', 'talkCheckin', 'ratings', 'missedScans', 'speakers', 'crew']
+  assert.equal(await main(['init', '--yes', '--type', 'conference', '--slug', 'conf-27'], scripted()), 0)
+  let config = await readConfig()
+  assert.doesNotThrow(() => validate(config))
+  let event = config.events.find((e) => e.slug === 'conf-27')
+  let modules = resolveModules(event.type, event.modules)
+  for (const id of six) assert.equal(modules[id], true, id)
+
+  rmSync(join(dir, 'community.config.js'))
+  assert.equal(await main(['init', '--yes', '--type', 'meetup', '--slug', 'meet-27'], scripted()), 0)
+  config = await readConfig()
+  event = config.events.find((e) => e.slug === 'meet-27')
+  modules = resolveModules(event.type, event.modules)
+  for (const id of six) assert.equal(modules[id], false, id)
+})
+
 test('the first question is what you are running', async () => {
   const io = scripted([])
   await main(['init'], io).catch(() => {})

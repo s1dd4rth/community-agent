@@ -84,10 +84,10 @@ test('ensureForConfig creates only what is enabled', async () => {
   try {
     const { ensureForConfig } = await import('../lib/schema.js')
     const made = await ensureForConfig(MEETUP_ONLY)
-    for (const t of ['registrations', 'mail_optouts', 'page_views', 'topic_suggestions', 'mail_sends', 'checkins']) {
+    for (const t of ['registrations', 'mail_optouts', 'page_views', 'topic_suggestions', 'mail_sends', 'checkins', 'feedback']) {
       assert.ok(made.includes(t), `expected ${t}`)
     }
-    for (const t of ['teams', 'participants', 'scores', 'judges', 'scans', 'proposals', 'feedback']) {
+    for (const t of ['teams', 'participants', 'scores', 'judges', 'scans', 'proposals']) {
       assert.ok(!made.includes(t), `did not expect ${t}`)
     }
     const rows = await sql`select table_name from information_schema.tables where table_schema = 'public'`
@@ -113,7 +113,8 @@ test('/api/features lists each event\'s modules', async () => {
     assert.equal(meetup.type, 'meetup')
     assert.equal(meetup.title, 'A first evening')
     assert.equal(meetup.modules.judging, false)
-    assert.equal(meetup.modules.feedback, false)
+    // Feedback is every event type's now: a meetup is asked on its pass.
+    assert.equal(meetup.modules.feedback, true)
     assert.equal(meetup.modules.checkin, true)
     assert.equal(hack.modules.judging, true)
   } finally {
@@ -127,7 +128,7 @@ test('the SPA route table omits /judge when judging is off', async () => {
   const meetupScreens = screensFor(listEvents(MEETUP_ONLY))
   assert.ok(!meetupScreens.includes('/judge'))
   assert.ok(!meetupScreens.includes('/scan'))
-  assert.ok(!meetupScreens.includes('/feedback'))
+  assert.ok(meetupScreens.includes('/feedback'), 'a meetup is asked for feedback on its pass')
   assert.ok(meetupScreens.includes('/checkin'))
   assert.ok(screensFor(listEvents(WITH_HACKATHON)).includes('/judge'))
 

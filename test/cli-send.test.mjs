@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PGlite } from '@electric-sql/pglite'
 import { _setDbForTests } from '../lib/db.js'
-import { ensureSchema } from '../lib/schema.js'
+import { ensureSchema, ensureForConfig } from '../lib/schema.js'
 import { ensureMailModel } from '../lib/mail/sends.js'
 import { segment, firstName } from '../lib/segments.js'
 import { passValid, passUrl } from '../lib/checkin.js'
@@ -26,6 +26,7 @@ before(async () => {
   })
   await ensureSchema()
   await ensureMailModel()
+  await ensureForConfig(JSON.parse(CONFIG))
 })
 
 const CONFIG = JSON.stringify({
@@ -474,4 +475,151 @@ test('m4: --send with a real provider refuses a localhost site.url or an example
   // The dry run still works, so the count can be seen while fixing it.
   const dry = io()
   assert.equal(await main(args(), dry), 0, dry.errors.join('\n'))
+})
+
+// ── Task 9: speakers and volunteers as segments ─────────────────────────────
+test('a {{pass_url}} template sent to volunteers is refused before counting', async () => {
+  writeFileSync(join(dir, 'templates', 'bad.txt'), 'subject: Hi\n\nPass: {{pass_url}}\n')
+  await three()
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'bad', '--to', 'volunteers'], t), 1)
+  assert.match(t.errors.join('\n'), /\{\{pass_url\}\}/)
+  assert.equal(sentCount(), 0)
+  assert.doesNotMatch(t.lines.join('\n'), /will get/)
+})
+
+test('the registration segments still refuse speaker placeholders', async () => {
+  writeFileSync(join(dir, 'templates', 'bad.txt'), 'subject: Hi\n\n{{session_title}}\n')
+  await three()
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'bad', '--to', 'registered'], t), 1)
+  assert.match(t.errors.join('\n'), /\{\{session_title\}\}/)
+})
+
+// ── Badge and album links ───────────────────────────────────────────────────
+const BADGE_TEMPLATE = 'subject: Your {{event_title}} badge\n\nHi {{first_name}},\n\nPhotos: {{album_url}}\nBadge: {{badge_url}}\n\nLeave: {{unsubscribe_url}}\n'
+const withEvent = (over) => {
+  const base = JSON.parse(CONFIG)
+  base.events[0] = { ...base.events[0], ...over, modules: { ...base.events[0].modules, badges: true, ...over.modules } }
+  process.env.COMMUNITY_CONFIG_JSON = JSON.stringify(base)
+}
+const badgeArgs = (to) => ['send', '--event', 'summit', '--template', 'badge', '--to', to]
+const previewText = () => readFileSync(join(dir, '.data', 'previews', 'summit-badge.txt'), 'utf8')
+
+test('badge_url for speakers uses badges.speaker', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({
+    album: 'https://photos.example.org/summit',
+    badges: { attendee: 'https://badges.example.org/attendee', speaker: 'https://badges.example.org/speaker', volunteer: 'https://badges.example.org/volunteer' },
+  })
+  await pg.exec(`
+    insert into halls (event_slug, key, name) values ('summit', 'main', 'Main Hall');
+    insert into sessions (event_slug, key, hall_key, starts_at, ends_at, title) values ('summit', 's1', 'main', '2027-03-06T04:00:00Z', '2027-03-06T04:30:00Z', 'A Talk');
+    insert into speakers (event_slug, key, name, email) values ('summit', 'sp1', 'Farid Khan', 'farid@example.org');
+    insert into session_speakers (event_slug, session_key, speaker_key) values ('summit', 's1', 'sp1')`)
+  try {
+    const t = io()
+    assert.equal(await main(badgeArgs('speakers'), t), 0, t.errors.join('\n'))
+    assert.match(t.lines.join('\n'), /^1 will get /m)
+    const text = previewText()
+    assert.match(text, /^Badge: https:\/\/badges\.example\.org\/speaker$/m)
+    assert.match(text, /^Photos: https:\/\/photos\.example\.org\/summit$/m)
+
+    await three()
+    const u = io()
+    assert.equal(await main(badgeArgs('registered'), u), 0, u.errors.join('\n'))
+    assert.match(previewText(), /^Badge: https:\/\/badges\.example\.org\/attendee$/m)
+  } finally {
+    await pg.exec("delete from session_speakers; delete from speakers; delete from sessions; delete from halls")
+  }
+})
+
+test('a speaker with no badges.speaker falls back to badges.attendee', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' } })
+  await pg.exec(`
+    insert into halls (event_slug, key, name) values ('summit', 'main', 'Main Hall');
+    insert into sessions (event_slug, key, hall_key, starts_at, ends_at, title) values ('summit', 's1', 'main', '2027-03-06T04:00:00Z', '2027-03-06T04:30:00Z', 'A Talk');
+    insert into speakers (event_slug, key, name, email) values ('summit', 'sp1', 'Farid Khan', 'farid@example.org');
+    insert into session_speakers (event_slug, session_key, speaker_key) values ('summit', 's1', 'sp1')`)
+  try {
+    const t = io()
+    assert.equal(await main(badgeArgs('speakers'), t), 0, t.errors.join('\n'))
+    assert.match(previewText(), /^Badge: https:\/\/badges\.example\.org\/attendee$/m)
+  } finally {
+    await pg.exec("delete from session_speakers; delete from speakers; delete from sessions; delete from halls")
+  }
+})
+
+test('a badge send with no badges config is refused naming events[0].badges.attendee', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ album: 'https://photos.example.org/summit' })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 1)
+  assert.match(t.errors.join('\n'), /events\[0\]\.badges\.attendee/)
+  assert.doesNotMatch(t.lines.join('\n'), /will get/)
+  assert.ok(!existsSync(join(dir, '.data', 'previews', 'summit-badge.txt')))
+  const s = io()
+  assert.equal(await main(badgeArgs('volunteers'), s), 1)
+  assert.match(s.errors.join('\n'), /events\[0\]\.badges\.volunteer/)
+})
+
+test('an album send with no album config is refused naming events[0].album', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ badges: { attendee: 'https://badges.example.org/attendee' } })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 1)
+  assert.match(t.errors.join('\n'), /events\[0\]\.album/)
+})
+
+test('a test copy of a badge email carries the real badge and album links', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' } })
+  await three()
+  const t = io()
+  assert.equal(await main([...badgeArgs('registered'), '--test', 'me@example.org'], t), 0, t.errors.join('\n'))
+  const out = printed.join('\n')
+  assert.match(out, /Badge: https:\/\/badges\.example\.org\/attendee/)
+  assert.match(out, /Photos: https:\/\/photos\.example\.org\/summit/)
+})
+
+test('{{certificate_urls}} belongs to `certificates`, and send says so', async () => {
+  writeFileSync(join(dir, 'templates', 'cert.txt'), 'subject: Hi\n\n{{certificate_urls}}\n')
+  await three()
+  const t = io()
+  assert.equal(await main(['send', '--event', 'summit', '--template', 'cert', '--to', 'registered'], t), 1)
+  assert.match(t.errors.join('\n'), /certificate_urls.*community-agent certificates/s)
+})
+
+test('config rejects a badges or album value that is not a URL', async () => {
+  withEvent({ album: 'not a url', badges: { attendee: 'https://badges.example.org/a', staff: 'https://x.example.org' } })
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 1)
+  assert.match(t.errors.join('\n'), /events\[0\]\.album/)
+  assert.match(t.errors.join('\n'), /events\[0\]\.badges\.staff/)
+})
+
+test('the shipped badge template sends as it is, with a plain heading', async () => {
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' } })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 0, t.errors.join('\n'))
+  const text = previewText()
+  assert.match(text, /^Subject: Your Example Summit badge, and the photos$/m)
+  assert.match(text, /^https:\/\/photos\.example\.org\/summit$/m)
+  assert.match(text, /^https:\/\/badges\.example\.org\/attendee$/m)
+  assert.doesNotMatch(text.split('\n\n')[0], /\}/)
+})
+
+test('{{badge_url}} with the badges feature off is refused naming the feature', async () => {
+  writeFileSync(join(dir, 'templates', 'badge.txt'), BADGE_TEMPLATE)
+  withEvent({ album: 'https://photos.example.org/summit', badges: { attendee: 'https://badges.example.org/attendee' }, modules: { badges: false } })
+  await three()
+  const t = io()
+  assert.equal(await main(badgeArgs('registered'), t), 1)
+  assert.match(t.errors.join('\n'), /badges feature is off/)
+  assert.match(t.errors.join('\n'), /badges: true/)
 })

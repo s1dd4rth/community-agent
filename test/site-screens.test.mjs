@@ -41,7 +41,7 @@ test('/register sends somebody to the events, which is where every form is', asy
 
 test('every other hackathon screen is a real 404 with the site around it', async () => {
   // /scan is not here: it goes to /checkin, this site's own door screen.
-  for (const p of ['/team', '/feedback', '/feedback/summary', '/judge', '/print', '/ops']) {
+  for (const p of ['/team', '/judge', '/print', '/ops']) {
     const r = await GET(p)
     assert.equal(r.status, 404, p)
     const body = await r.text()

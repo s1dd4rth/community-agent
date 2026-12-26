@@ -157,26 +157,28 @@ function FeedbackSummary({ event }) {
 
         <div style={card}>
           <div style={{ fontSize: 30, fontWeight: 700 }}>
-            {d.responses}
-            {d.responseRate !== null && (
-              <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
-                {' '}of {d.population} · {d.responseRate}%
-              </span>
-            )}
+            {d.respondingInvited}
+            <span style={{ fontSize: 16, fontWeight: 400, color: C.dim }}>
+              {' '}of {d.invited} invited addresses{d.responseRate !== null && ` · ${d.responseRate}%`}
+            </span>
           </div>
-          {d.responseRate !== null && (
-            <p style={note}>
-              {d.responses} of {d.population} people who were asked. The denominator is the send
-              ledger — invitations that actually went out, not everyone who attended.
-            </p>
-          )}
-          {/* Invitations that went to somebody who is no participant of any
-              event: counted in nobody's rate, and said so rather than hidden. */}
-          {d.unattributed > 0 && (
-            <p style={note}>
-              {d.populationNote || `${d.unattributed} invitations could not be placed in any event's count.`}
-            </p>
-          )}
+          <p style={note}>
+            {d.respondingInvited} of {d.invited} addresses that were asked have answered. This
+            denominator is the send ledger — invitations that actually went out, one per address,
+            so a buyer with two passes counts once.
+            {d.invited === 0 && ' Nothing has been sent yet, so there is no rate.'}
+          </p>
+          {/* The door's count, beside the ledger's, in its own unit: passes. null
+              is "check-in was off", which is not the same as nobody came. */}
+          <p style={note}>
+            {d.checkedIn === null || d.checkedIn === undefined
+              ? 'Not counted against check-in (check-in was off for this event).'
+              : `${d.doorResponses} of ${d.checkedIn} passes checked in at the door have answered${d.checkedIn ? ` · ${Number(((d.doorResponses / d.checkedIn) * 100).toFixed(1))}%` : ''}.`}
+          </p>
+          <p style={note}>
+            {d.responses} {d.responses === 1 ? 'response' : 'responses'} in all
+            {d.codeResponses ? `, ${d.codeResponses} of them filed under a participant code (no separate denominator: those people are among the invited addresses)` : ''}.
+          </p>
           {few && (
             <p style={{ ...note, color: C.warn }}>
               Fewer than {TOO_FEW} responses. The averages are hidden on purpose — read the words

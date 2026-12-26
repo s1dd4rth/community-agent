@@ -17,15 +17,13 @@ const cfg = (events) => ({
   events,
 })
 
-test('a conference preset ticks registration and checkin, and not judging or feedback', () => {
+test('a conference preset ticks registration, checkin and feedback, and not judging', () => {
   const m = presetModules('conference')
   assert.equal(m.judging, false)
   assert.equal(m.checkin, true)
   assert.equal(m.registration, true)
-  // Feedback keys on participant codes, which only teams mint.
-  assert.equal(m.feedback, false)
-  assert.equal(presetModules('meetup').feedback, false)
-  assert.equal(presetModules('hackathon').feedback, true)
+  // Feedback is keyed on the pass, so every event type is asked.
+  for (const type of ['conference', 'meetup', 'hackathon']) assert.equal(presetModules(type).feedback, true, type)
   assert.equal(m.teams, false)
 })
 
@@ -50,7 +48,8 @@ test('a feature without its dependency is refused', () => {
   // Each of these reads participants, a teams table.
   assert.throws(() => resolveModules('conference', { scanKinds: true }), /modules.scanKinds needs teams/)
   assert.throws(() => resolveModules('conference', { print: true }), /modules.print needs teams/)
-  assert.throws(() => resolveModules('conference', { feedback: true }), /modules.feedback needs teams/)
+  // Feedback needs somebody to ask: a registration, an import or a team.
+  assert.throws(() => resolveModules('conference', { registration: false, checkin: false, feedback: true }), /modules.feedback needs registration or import or teams/)
 })
 
 test('an unknown slug names the real ones', () => {
@@ -174,4 +173,19 @@ test('m5: an invalid config is reported once per process, and still switches not
     if (before === undefined) Reflect.deleteProperty(process.env, 'COMMUNITY_CONFIG_JSON')
     else process.env.COMMUNITY_CONFIG_JSON = before
   }
+})
+
+test('the six conference-day features are pre-ticked for a conference only, with their needs', () => {
+  const ids = ['agenda', 'talkCheckin', 'ratings', 'missedScans', 'speakers', 'crew']
+  const conf = presetModules('conference')
+  for (const id of ids) {
+    assert.equal(conf[id], true, id)
+    assert.equal(presetModules('meetup')[id], false, id)
+    assert.equal(presetModules('hackathon')[id], false, id)
+  }
+  assert.deepEqual(FEATURES.find((f) => f.id === 'agenda').tables, ['halls', 'sessions'])
+  // Talk check-in needs an agenda, and somebody registered to check in.
+  assert.throws(() => resolveModules('conference', { agenda: false }), /talkCheckin needs agenda/)
+  assert.throws(() => resolveModules('meetup', { talkCheckin: true, agenda: true, registration: false }), /needs registration or import/)
+  assert.throws(() => resolveModules('conference', { talkCheckin: false }), /ratings needs talkCheckin/)
 })
