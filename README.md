@@ -64,6 +64,11 @@ which is the only way this stays true.
 
 ### Try it first, with nothing set up
 
+Or don't set anything up: the public demo at
+<https://community-agent-demo.vercel.app/demo> runs this repository with
+`DEMO_MODE=1` and nothing else. Every person in it is invented, it resets on a
+cold start, and it cannot send mail.
+
 ```bash
 npm install
 npm run build
@@ -804,7 +809,8 @@ for certificate files: a font, background or signature named in
 certificate links answer 404 on the deployment (the `certificates` dry run warns
 about any that do not).
 
-**It has been deployed** — the buildathon-agent demo linked at the top is it, and the
+**It has been deployed.** The public demo linked under "Try it first" is one
+deployment. The buildathon-agent demo before it was another, and its
 first deploy 500'd on every route for exactly the reason in the quick start:
 `community.config.js` is gitignored and never reached the deployment, and
 pointing `COMMUNITY_CONFIG` at the committed example did not help either,
@@ -828,7 +834,9 @@ nothing here needs the maintainers.
 **A public demo.** No database, no secrets.
 
 1. In Vercel, import the repository (or run `vercel` from a clone) and name the
-   project `<your-project>`. The framework preset is "Other"; `vercel.json`
+   project `<your-project>`. The framework preset is "Node". Under "Other",
+   the function receives a bare path instead of a full URL and every route
+   answers 500. `vercel.json`
    already routes everything to the one function and bundles `dist/**` and
    `assets/**` (keep any certificate font, background or signature image under
    `assets/`), and the build command is `npm run build`.
